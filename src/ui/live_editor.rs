@@ -15,6 +15,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle};
 use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
@@ -31,7 +32,31 @@ use gpui_kit::{
 
 pub const LIVE_EDITOR_CONTEXT: &str = "VKarmaLiveEditor";
 
-actions!(vkarma_live_editor, [LiveEditorTab, LiveEditorShiftTab]);
+actions!(
+    vkarma_live_editor,
+    [
+        LiveEditorTab,
+        LiveEditorShiftTab,
+        LiveToggleBold,
+        LiveToggleItalic,
+        LiveToggleStrikethrough,
+        LiveToggleHighlight,
+        LiveToggleInlineCode,
+    ]
+);
+
+pub fn register_live_editor_keybindings(cx: &mut App) {
+    use gpui_kit::KeyBinding;
+    let ctx = Some(LIVE_EDITOR_CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("ctrl-b", LiveToggleBold, ctx),
+        KeyBinding::new("ctrl-i", LiveToggleItalic, ctx),
+        KeyBinding::new("ctrl-shift-x", LiveToggleStrikethrough, ctx),
+        KeyBinding::new("alt-shift-5", LiveToggleStrikethrough, ctx),
+        KeyBinding::new("ctrl-shift-h", LiveToggleHighlight, ctx),
+        KeyBinding::new("ctrl-`", LiveToggleInlineCode, ctx),
+    ]);
+}
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -514,11 +539,8 @@ fn build_text_runs(
             } else {
                 prose_font.clone()
             };
-            if st.bold || st.heading_level > 0 {
-                font.weight = FontWeight::SEMIBOLD;
-                if st.bold && st.heading_level == 0 {
-                    font.weight = FontWeight::BOLD;
-                }
+            if st.bold || st.heading_level > 0 || st.callout_title {
+                font.weight = FontWeight::BOLD;
             }
             if st.italic {
                 font.style = FontStyle::Italic;
@@ -572,8 +594,8 @@ fn build_text_runs(
 
             let strikethrough = if st.strikethrough && !st.syntax_muted {
                 Some(StrikethroughStyle {
-                    thickness: px(1.2),
-                    color: Some(hex_color(kd::FG_MUTED)),
+                    thickness: px(1.3),
+                    color: Some(hex_color(kd::FG_SUBTLE)),
                 })
             } else {
                 None
@@ -1914,8 +1936,12 @@ impl LiveMarkdownEditor {
     fn resolved_fonts(&self, window: &Window, cx: &App) -> (Font, Font) {
         let mut prose = window.text_style().font();
         prose.family = cx.theme().font_family.clone();
+        prose.weight = FontWeight::NORMAL;
+        prose.style = FontStyle::Normal;
         let mut mono = window.text_style().font();
         mono.family = cx.theme().mono_font_family.clone();
+        mono.weight = FontWeight::NORMAL;
+        mono.style = FontStyle::Normal;
         (prose, mono)
     }
 
@@ -2603,75 +2629,35 @@ impl LiveMarkdownEditor {
             }
             "a" if ctrl && !alt && !shift => {
                 cx.stop_propagation();
-                self.doc.select_all();
-                cx.notify();
+                self.select_all_action(cx);
             }
             "c" if ctrl && !alt && !shift => {
                 cx.stop_propagation();
-                if self.doc.has_selection() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(
-                        self.doc.selected_text().to_string(),
-                    ));
-                }
+                self.copy_selection_action(cx);
             }
             "x" if ctrl && !alt && !shift => {
                 if self.read_only {
                     return;
                 }
                 cx.stop_propagation();
-                if self.doc.has_selection() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(
-                        self.doc.selected_text().to_string(),
-                    ));
-                    let sel = self.doc.selection_range();
-                    self.doc.replace_range(sel, "", EditKind::Atomic);
-                    self.sync_height_table_after_edit();
-                    self.ensure_caret_visible();
-                    self.reset_caret_blink();
-                    cx.emit(LiveEditorEvent::Changed);
-                    cx.notify();
-                }
+                self.cut_selection_action(cx);
             }
             "v" if ctrl && !alt && !shift => {
                 if self.read_only {
                     return;
                 }
                 cx.stop_propagation();
-                if let Some(item) = cx.read_from_clipboard() {
-                    let has_image = item
-                        .entries()
-                        .iter()
-                        .any(|e| matches!(e, ClipboardEntry::Image(_)));
-                    if has_image {
-                        cx.emit(LiveEditorEvent::PasteImage(item));
-                    } else if let Some(txt) = item.text() {
-                        self.doc.insert_text(&txt);
-                        self.sync_height_table_after_edit();
-                        self.preferred_x = None;
-                        self.ensure_caret_visible();
-                        self.reset_caret_blink();
-                        cx.emit(LiveEditorEvent::Changed);
-                        cx.notify();
-                    }
-                }
+                self.paste_clipboard_action(cx);
             }
             "z" if ctrl && !alt => {
                 if self.read_only {
                     return;
                 }
                 cx.stop_propagation();
-                let changed = if shift {
-                    self.doc.redo()
+                if shift {
+                    self.redo_edit_action(cx);
                 } else {
-                    self.doc.undo()
-                };
-                if changed {
-                    self.sync_height_table_after_edit();
-                    self.preferred_x = None;
-                    self.ensure_caret_visible();
-                    self.reset_caret_blink();
-                    cx.emit(LiveEditorEvent::Changed);
-                    cx.notify();
+                    self.undo_edit_action(cx);
                 }
             }
             "y" if ctrl && !alt && !shift => {
@@ -2679,36 +2665,35 @@ impl LiveMarkdownEditor {
                     return;
                 }
                 cx.stop_propagation();
-                if self.doc.redo() {
-                    self.sync_height_table_after_edit();
-                    self.preferred_x = None;
-                    self.ensure_caret_visible();
-                    self.reset_caret_blink();
-                    cx.emit(LiveEditorEvent::Changed);
-                    cx.notify();
+                self.redo_edit_action(cx);
+            }
+            "b" if ctrl && !alt && !shift => {
+                if self.read_only {
+                    return;
                 }
+                cx.stop_propagation();
+                self.apply_inline_wrap("**", cx);
             }
             "i" if ctrl && !alt && !shift => {
                 if self.read_only {
                     return;
                 }
                 cx.stop_propagation();
-                self.doc.toggle_wrap("*");
-                self.sync_height_table_after_edit();
-                self.reset_caret_blink();
-                cx.emit(LiveEditorEvent::Changed);
-                cx.notify();
+                self.apply_inline_wrap("*", cx);
+            }
+            "x" if ctrl && shift && !alt => {
+                if self.read_only {
+                    return;
+                }
+                cx.stop_propagation();
+                self.apply_inline_wrap("~~", cx);
             }
             "k" if ctrl && !alt && !shift => {
                 if self.read_only {
                     return;
                 }
                 cx.stop_propagation();
-                self.doc.insert_or_wrap_link();
-                self.sync_height_table_after_edit();
-                self.reset_caret_blink();
-                cx.emit(LiveEditorEvent::Changed);
-                cx.notify();
+                self.insert_or_wrap_link_action(cx);
             }
             _ => {}
         }
@@ -2943,6 +2928,116 @@ impl LiveMarkdownEditor {
         }
         self.selected_image_line = Some(resize.line_ix);
         true
+    }
+
+    fn apply_inline_wrap(&mut self, marker: &str, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        self.doc.toggle_wrap(marker);
+        self.sync_height_table_after_edit();
+        self.reset_caret_blink();
+        cx.emit(LiveEditorEvent::Changed);
+        cx.notify();
+    }
+
+    fn select_all_action(&mut self, cx: &mut Context<Self>) {
+        self.doc.select_all();
+        cx.notify();
+    }
+
+    fn copy_selection_action(&self, cx: &mut Context<Self>) {
+        if self.doc.has_selection() {
+            cx.write_to_clipboard(ClipboardItem::new_string(
+                self.doc.selected_text().to_string(),
+            ));
+        }
+    }
+
+    fn cut_selection_action(&mut self, cx: &mut Context<Self>) {
+        if self.read_only || !self.doc.has_selection() {
+            return;
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(
+            self.doc.selected_text().to_string(),
+        ));
+        self.delete_selection_action(cx);
+    }
+
+    fn delete_selection_action(&mut self, cx: &mut Context<Self>) {
+        if self.read_only || !self.doc.has_selection() {
+            return;
+        }
+        let sel = self.doc.selection_range();
+        self.doc.replace_range(sel, "", EditKind::Atomic);
+        self.sync_height_table_after_edit();
+        self.preferred_x = None;
+        self.ensure_caret_visible();
+        self.reset_caret_blink();
+        cx.emit(LiveEditorEvent::Changed);
+        cx.notify();
+    }
+
+    fn paste_clipboard_action(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        if let Some(item) = cx.read_from_clipboard() {
+            let has_image = item
+                .entries()
+                .iter()
+                .any(|e| matches!(e, ClipboardEntry::Image(_)));
+            if has_image {
+                cx.emit(LiveEditorEvent::PasteImage(item));
+            } else if let Some(txt) = item.text() {
+                self.doc.insert_text(&txt);
+                self.sync_height_table_after_edit();
+                self.preferred_x = None;
+                self.ensure_caret_visible();
+                self.reset_caret_blink();
+                cx.emit(LiveEditorEvent::Changed);
+                cx.notify();
+            }
+        }
+    }
+
+    fn undo_edit_action(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        if self.doc.undo() {
+            self.sync_height_table_after_edit();
+            self.preferred_x = None;
+            self.ensure_caret_visible();
+            self.reset_caret_blink();
+            cx.emit(LiveEditorEvent::Changed);
+            cx.notify();
+        }
+    }
+
+    fn redo_edit_action(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        if self.doc.redo() {
+            self.sync_height_table_after_edit();
+            self.preferred_x = None;
+            self.ensure_caret_visible();
+            self.reset_caret_blink();
+            cx.emit(LiveEditorEvent::Changed);
+            cx.notify();
+        }
+    }
+
+    fn insert_or_wrap_link_action(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        self.doc.insert_or_wrap_link();
+        self.sync_height_table_after_edit();
+        self.reset_caret_blink();
+        cx.emit(LiveEditorEvent::Changed);
+        cx.notify();
     }
 
     fn handle_tab_key(&mut self, shift: bool, cx: &mut Context<Self>) {
@@ -3890,9 +3985,62 @@ impl Render for LiveMarkdownEditor {
                 cx.stop_propagation();
                 this.handle_tab_key(true, cx);
             }))
+            .on_action(cx.listener(|this, _: &LiveToggleBold, _window, cx| {
+                if this.read_only {
+                    return;
+                }
+                cx.stop_propagation();
+                this.apply_inline_wrap("**", cx);
+            }))
+            .on_action(cx.listener(|this, _: &LiveToggleItalic, _window, cx| {
+                if this.read_only {
+                    return;
+                }
+                cx.stop_propagation();
+                this.apply_inline_wrap("*", cx);
+            }))
+            .on_action(cx.listener(|this, _: &LiveToggleStrikethrough, _window, cx| {
+                if this.read_only {
+                    return;
+                }
+                cx.stop_propagation();
+                this.apply_inline_wrap("~~", cx);
+            }))
+            .on_action(cx.listener(|this, _: &LiveToggleHighlight, _window, cx| {
+                if this.read_only {
+                    return;
+                }
+                cx.stop_propagation();
+                this.apply_inline_wrap("==", cx);
+            }))
+            .on_action(cx.listener(|this, _: &LiveToggleInlineCode, _window, cx| {
+                if this.read_only {
+                    return;
+                }
+                cx.stop_propagation();
+                this.apply_inline_wrap("`", cx);
+            }))
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                 this.handle_key_down(ev, window, cx);
             }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                    this.focus_handle.focus(window, cx);
+                    if let Some(hit) = this.hit_test_byte_at_point(ev.position) {
+                        let keep_selection = this.doc.has_selection() && {
+                            let r = this.doc.selection_range();
+                            hit.raw_byte >= r.start && hit.raw_byte <= r.end
+                        };
+                        if !keep_selection {
+                            this.doc.set_cursor(hit.raw_byte, false);
+                            this.preferred_x = None;
+                            this.reset_caret_blink();
+                            cx.notify();
+                        }
+                    }
+                }),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, ev: &MouseDownEvent, window, cx| {
@@ -4083,6 +4231,183 @@ impl Render for LiveMarkdownEditor {
             .children(table_toolbar)
             .children(active_search_overlay)
             .child(Scrollbar::vertical(&self.scrollbar))
+            .context_menu({
+                let ed = cx.entity();
+                move |menu, _window, cx| {
+                    let (read_only, has_sel) = {
+                        let r = ed.read(cx);
+                        (r.read_only, r.doc.has_selection())
+                    };
+                    let has_clip = cx.read_from_clipboard().is_some();
+                    if read_only {
+                        let ed_copy = ed.clone();
+                        let ed_all = ed.clone();
+                        let ed_find = ed.clone();
+                        return menu
+                            .item(PopupMenuItem::new("Copy (Ctrl+C)").disabled(!has_sel).on_click(
+                                move |_, window, cx| {
+                                    ed_copy.update(cx, |this, cx| {
+                                        this.focus_handle.focus(window, cx);
+                                        this.copy_selection_action(cx);
+                                    });
+                                },
+                            ))
+                            .item(PopupMenuItem::new("Select All (Ctrl+A)").on_click(
+                                move |_, window, cx| {
+                                    ed_all.update(cx, |this, cx| {
+                                        this.focus_handle.focus(window, cx);
+                                        this.select_all_action(cx);
+                                    });
+                                },
+                            ))
+                            .separator()
+                            .item(PopupMenuItem::new("Find… (Ctrl+F)").on_click(
+                                move |_, window, cx| {
+                                    ed_find.update(cx, |this, cx| {
+                                        this.open_search(false, window, cx);
+                                    });
+                                },
+                            ));
+                    }
+
+                    let ed_cut = ed.clone();
+                    let ed_copy = ed.clone();
+                    let ed_paste = ed.clone();
+                    let ed_del = ed.clone();
+                    let ed_all = ed.clone();
+                    let ed_undo = ed.clone();
+                    let ed_redo = ed.clone();
+                    let ed_bold = ed.clone();
+                    let ed_italic = ed.clone();
+                    let ed_strike = ed.clone();
+                    let ed_code = ed.clone();
+                    let ed_hl = ed.clone();
+                    let ed_link = ed.clone();
+                    let ed_find = ed.clone();
+                    let ed_replace = ed.clone();
+                    menu.item(PopupMenuItem::new("Cut (Ctrl+X)").disabled(!has_sel).on_click(
+                        move |_, window, cx| {
+                            ed_cut.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.cut_selection_action(cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Copy (Ctrl+C)").disabled(!has_sel).on_click(
+                        move |_, window, cx| {
+                            ed_copy.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.copy_selection_action(cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Paste (Ctrl+V)").disabled(!has_clip).on_click(
+                        move |_, window, cx| {
+                            ed_paste.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.paste_clipboard_action(cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Delete").disabled(!has_sel).on_click(
+                        move |_, window, cx| {
+                            ed_del.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.delete_selection_action(cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Select All (Ctrl+A)").on_click(
+                        move |_, window, cx| {
+                            ed_all.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.select_all_action(cx);
+                            });
+                        },
+                    ))
+                    .separator()
+                    .item(PopupMenuItem::new("Undo (Ctrl+Z)").on_click(
+                        move |_, window, cx| {
+                            ed_undo.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.undo_edit_action(cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Redo (Ctrl+Y)").on_click(
+                        move |_, window, cx| {
+                            ed_redo.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.redo_edit_action(cx);
+                            });
+                        },
+                    ))
+                    .separator()
+                    .item(PopupMenuItem::new("Bold (Ctrl+B)").on_click(
+                        move |_, window, cx| {
+                            ed_bold.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.apply_inline_wrap("**", cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Italic (Ctrl+I)").on_click(
+                        move |_, window, cx| {
+                            ed_italic.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.apply_inline_wrap("*", cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Strikethrough (Ctrl+Shift+X)").on_click(
+                        move |_, window, cx| {
+                            ed_strike.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.apply_inline_wrap("~~", cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Inline Code (Ctrl+`)").on_click(
+                        move |_, window, cx| {
+                            ed_code.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.apply_inline_wrap("`", cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Highlight (Ctrl+Shift+H)").on_click(
+                        move |_, window, cx| {
+                            ed_hl.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.apply_inline_wrap("==", cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Insert Link (Ctrl+K)").on_click(
+                        move |_, window, cx| {
+                            ed_link.update(cx, |this, cx| {
+                                this.focus_handle.focus(window, cx);
+                                this.insert_or_wrap_link_action(cx);
+                            });
+                        },
+                    ))
+                    .separator()
+                    .item(PopupMenuItem::new("Find… (Ctrl+F)").on_click(
+                        move |_, window, cx| {
+                            ed_find.update(cx, |this, cx| {
+                                this.open_search(false, window, cx);
+                            });
+                        },
+                    ))
+                    .item(PopupMenuItem::new("Find & Replace… (Ctrl+H)").on_click(
+                        move |_, window, cx| {
+                            ed_replace.update(cx, |this, cx| {
+                                this.open_search(true, window, cx);
+                            });
+                        },
+                    ))
+                }
+            })
     }
 }
 

@@ -999,6 +999,13 @@ pub fn format_selection_or_snippet(action: MarkdownFormatAction, selected: &str)
                 "*text*".to_string()
             }
         }
+        MarkdownFormatAction::Strikethrough => {
+            if has_sel {
+                format!("~~{selected}~~")
+            } else {
+                "~~text~~".to_string()
+            }
+        }
         MarkdownFormatAction::Checkbox => {
             if has_sel {
                 format!("- [ ] {selected}")
@@ -1095,6 +1102,40 @@ pub fn rename_note_file(old_path: &Path, new_title: &str) -> Result<PathBuf> {
         )
     })?;
     Ok(target)
+}
+
+pub fn move_vault_item(src: &Path, dest_dir: &Path, is_dir: bool) -> Result<PathBuf> {
+    if !dest_dir.is_dir() {
+        bail!("Destination '{}' is not a folder", dest_dir.display());
+    }
+    let Some(file_name) = src.file_name() else {
+        bail!("Cannot determine file name for {}", src.display());
+    };
+    if src.parent() == Some(dest_dir) {
+        return Ok(src.to_path_buf());
+    }
+    if is_dir && (dest_dir == src || dest_dir.starts_with(src)) {
+        bail!("Cannot move a folder into itself");
+    }
+    let dst = dest_dir.join(file_name);
+    if dst.exists() {
+        bail!(
+            "'{}' already exists in '{}'",
+            file_name.to_string_lossy(),
+            dest_dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("destination")
+        );
+    }
+    fs::rename(src, &dst).with_context(|| {
+        format!(
+            "Failed to move {} to {}",
+            src.display(),
+            dst.display()
+        )
+    })?;
+    Ok(dst)
 }
 
 pub fn discover_vault_candidates() -> Vec<(String, PathBuf)> {
@@ -1710,5 +1751,42 @@ mod tests {
         assert!(!pre.contains("# Heading  \n"));
         assert!(!pre.contains("- bullet one  \n"));
         assert!(pre.contains("code1\ncode2\n"));
+    }
+
+    #[test]
+    fn move_vault_item_handles_notes_folders_self_and_collisions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let dir_a = root.join("Alpha");
+        let dir_b = root.join("Beta");
+        let nested = dir_a.join("Sub");
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir_all(&dir_b).unwrap();
+
+        let note = root.join("Loose.md");
+        fs::write(&note, "# Loose").unwrap();
+
+        // Move note into folder
+        let moved_note = move_vault_item(&note, &dir_a, false).unwrap();
+        assert_eq!(moved_note, dir_a.join("Loose.md"));
+        assert!(!note.exists());
+        assert!(moved_note.exists());
+
+        // Move note back to root
+        let moved_root = move_vault_item(&moved_note, root, false).unwrap();
+        assert_eq!(moved_root, root.join("Loose.md"));
+
+        // Move folder into sibling folder
+        let moved_dir = move_vault_item(&dir_a, &dir_b, true).unwrap();
+        assert_eq!(moved_dir, dir_b.join("Alpha"));
+        assert!(moved_dir.join("Sub").is_dir());
+
+        // Reject moving folder into itself or descendant
+        assert!(move_vault_item(&dir_b, &dir_b, true).is_err());
+        assert!(move_vault_item(&dir_b, &moved_dir, true).is_err());
+
+        // Reject destination collision
+        fs::write(dir_b.join("Loose.md"), "existing").unwrap();
+        assert!(move_vault_item(&moved_root, &dir_b, false).is_err());
     }
 }

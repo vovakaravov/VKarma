@@ -24,6 +24,7 @@ pub enum FileKind {
     Archive,
     Audio,
     Font,
+    Binary,
     Code(&'static str),
     PlainText,
 }
@@ -40,6 +41,7 @@ impl FileKind {
                 | Self::Archive
                 | Self::Audio
                 | Self::Font
+                | Self::Binary
         )
     }
 
@@ -63,6 +65,7 @@ impl FileKind {
             Self::Archive => "ZIP",
             Self::Audio => "AUD",
             Self::Font => "FNT",
+            Self::Binary => "BIN",
             Self::Code(lang) => match *lang {
                 "rust" => "RS",
                 "toml" => "TOML",
@@ -129,7 +132,9 @@ pub fn detect_file_kind(path: &Path) -> FileKind {
         "fountain" => FileKind::Fountain,
         "typ" => FileKind::Typst,
         "xlsx" | "csv" | "tsv" => FileKind::Spreadsheet,
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" => FileKind::Image,
+        "png" | "jpg" | "jpeg" | "jpe" | "jfif" | "webp" | "gif" | "bmp" | "dib" | "tif"
+        | "tiff" | "exr" | "hdr" | "tga" | "qoi" | "ico" | "cur" | "pnm" | "pbm" | "pgm"
+        | "ppm" | "pam" | "dds" | "ff" => FileKind::Image,
         "svg" => FileKind::Svg,
         "mmd" | "mermaid" => FileKind::Mermaid,
         "docx" | "odt" => FileKind::Office,
@@ -139,6 +144,11 @@ pub fn detect_file_kind(path: &Path) -> FileKind {
         "zip" | "tar" | "tgz" => FileKind::Archive,
         "mp3" | "wav" | "ogg" | "flac" | "m4a" | "opus" => FileKind::Audio,
         "ttf" | "otf" => FileKind::Font,
+        "bin" | "dat" | "rom" | "img" | "iso" | "elf" | "so" | "dll" | "exe" | "o" | "a"
+        | "wasm" | "pyc" | "class" | "dex" | "pak" | "wad" | "sav" | "raw" | "dump" | "dmp"
+        | "pcap" | "pcapng" | "icns" | "gz" | "bz2" | "xz" | "zst" | "7z" | "rar" => {
+            FileKind::Binary
+        }
         "rs" => FileKind::Code("rust"),
         "toml" => FileKind::Code("toml"),
         "yaml" | "yml" => FileKind::Code("yaml"),
@@ -164,14 +174,38 @@ pub fn detect_file_kind(path: &Path) -> FileKind {
 }
 
 pub fn is_image_extension(target: &str) -> bool {
-    let lower = target.trim().to_ascii_lowercase();
-    lower.ends_with(".png")
-        || lower.ends_with(".jpg")
-        || lower.ends_with(".jpeg")
-        || lower.ends_with(".webp")
-        || lower.ends_with(".gif")
-        || lower.ends_with(".svg")
-        || lower.ends_with(".bmp")
+    let trimmed = target.trim();
+    let Some((_, ext)) = trimmed.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "jpe"
+            | "jfif"
+            | "webp"
+            | "gif"
+            | "svg"
+            | "bmp"
+            | "dib"
+            | "tif"
+            | "tiff"
+            | "exr"
+            | "hdr"
+            | "tga"
+            | "qoi"
+            | "ico"
+            | "cur"
+            | "pnm"
+            | "pbm"
+            | "pgm"
+            | "ppm"
+            | "pam"
+            | "dds"
+            | "ff"
+    )
 }
 
 pub fn is_ignored_dir(name: &str, show_hidden: bool) -> bool {
@@ -926,6 +960,8 @@ pub fn search_content(
                         "Audio file".to_string()
                     } else if matches!(kind, FileKind::Font) {
                         "Font file".to_string()
+                    } else if matches!(kind, FileKind::Binary) {
+                        "Binary file".to_string()
                     } else if is_xlsx {
                         "Spreadsheet".to_string()
                     } else {

@@ -8,12 +8,13 @@ use crate::vault::{
     VaultSort, WikilinkRef, app_storage_dir, atomic_write_string, can_read_dir,
     count_direct_matching_files, create_folder, detect_default_vault_root,
     discover_vault_candidates, extract_tags, extract_wikilinks, list_subdirectories,
-    normalize_rel_path, note_stats, rename_note_file, sanitize_note_filename, search_vault,
-    today_daily_note_name,
+    move_vault_item, normalize_rel_path, note_stats, rename_note_file, sanitize_note_filename,
+    search_vault, today_daily_note_name,
 };
 use gpui::{prelude::*, *};
 use gpui_kit::component::input::{InputEvent, InputState};
 use live_editor::{LiveEditorEvent, LiveMarkdownEditor};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,6 +53,43 @@ pub enum ItemContextTarget {
         rel_path: String,
         display_name: String,
     },
+}
+
+impl ItemContextTarget {
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::Note { path, .. } | Self::Folder { path, .. } => path,
+        }
+    }
+
+    pub fn display_name(&self) -> &str {
+        match self {
+            Self::Note { display_name, .. } | Self::Folder { display_name, .. } => display_name,
+        }
+    }
+
+    pub fn is_dir(&self) -> bool {
+        matches!(self, Self::Folder { .. })
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TreeHoldDragState {
+    pub item: ItemContextTarget,
+    pub start_pos: Point<Pixels>,
+    pub current_pos: Point<Pixels>,
+    pub dragging: bool,
+    pub hovered_drop_dir: Option<PathBuf>,
+    pub hovered_drop_label: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct TreeRowBound {
+    pub bounds: Bounds<Pixels>,
+    pub path: PathBuf,
+    pub rel_path: String,
+    pub display_name: String,
+    pub is_dir: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -181,6 +219,10 @@ pub struct VKarmaMobileApp {
     pub item_context_menu: Option<ItemContextTarget>,
     pub context_rename_mode: bool,
     pub context_delete_armed: bool,
+    pub tree_hold: Option<TreeHoldDragState>,
+    pub tree_row_bounds: Rc<RefCell<Vec<TreeRowBound>>>,
+    pub tree_root_drop_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    pub tree_viewport_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
 
     pub edit_revision: u64,
 
@@ -465,6 +507,10 @@ impl VKarmaMobileApp {
             item_context_menu: None,
             context_rename_mode: false,
             context_delete_armed: false,
+            tree_hold: None,
+            tree_row_bounds: Rc::new(RefCell::new(Vec::new())),
+            tree_root_drop_bounds: Rc::new(RefCell::new(None)),
+            tree_viewport_bounds: Rc::new(RefCell::new(None)),
             edit_revision: 0,
             folder_picker: None,
             status_banner: None,
@@ -1177,6 +1223,7 @@ impl VKarmaMobileApp {
             window.blur(cx);
             gpui_mobile::hide_keyboard();
             self.drawer_creating = None;
+            self.tree_hold = None;
             self.start_drawer_snap(false, 0.0, drawer_w, cx);
         }
     }
@@ -1862,6 +1909,243 @@ impl VKarmaMobileApp {
         window.blur(cx);
         gpui_mobile::hide_keyboard();
         cx.notify();
+    }
+
+    pub fn begin_tree_hold(
+        &mut self,
+        item: ItemContextTarget,
+        pos: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.blur(cx);
+        gpui_mobile::hide_keyboard();
+        self.item_context_menu = None;
+        self.tree_hold = Some(TreeHoldDragState {
+            item,
+            start_pos: pos,
+            current_pos: pos,
+            dragging: false,
+            hovered_drop_dir: None,
+            hovered_drop_label: None,
+        });
+        cx.notify();
+    }
+
+    fn resolve_tree_drop_target(
+        &self,
+        item: &ItemContextTarget,
+        pos: Point<Pixels>,
+    ) -> Option<(PathBuf, String)> {
+        let src_path = item.path();
+        let src_is_dir = item.is_dir();
+
+        let is_valid_dest = |dest_dir: &Path| -> bool {
+            if !dest_dir.is_dir() {
+                return false;
+            }
+            if src_path.parent() == Some(dest_dir) {
+                return false;
+            }
+            if src_is_dir && (dest_dir == src_path || dest_dir.starts_with(src_path)) {
+                return false;
+            }
+            true
+        };
+
+        if let Some(root_bounds) = *self.tree_root_drop_bounds.borrow()
+            && root_bounds.contains(&pos)
+            && is_valid_dest(&self.vault_root)
+        {
+            return Some((self.vault_root.clone(), "Vault Root".to_string()));
+        }
+
+        let rows = self.tree_row_bounds.borrow();
+        for rb in rows.iter() {
+            if rb.bounds.contains(&pos) {
+                if rb.is_dir {
+                    if is_valid_dest(&rb.path) {
+                        return Some((rb.path.clone(), rb.display_name.clone()));
+                    }
+                    return None;
+                } else {
+                    let parent = rb.path.parent().unwrap_or(&self.vault_root);
+                    if is_valid_dest(parent) {
+                        let label = if parent == self.vault_root {
+                            "Vault Root".to_string()
+                        } else {
+                            parent
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("Folder")
+                                .to_string()
+                        };
+                        return Some((parent.to_path_buf(), label));
+                    }
+                    return None;
+                }
+            }
+        }
+        None
+    }
+
+    pub fn update_tree_hold_move(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(mut state) = self.tree_hold.take() else {
+            return;
+        };
+        state.current_pos = pos;
+        if !state.dragging {
+            let dx = f32::from(pos.x - state.start_pos.x);
+            let dy = f32::from(pos.y - state.start_pos.y);
+            if (dx * dx + dy * dy).sqrt() > 12.0 {
+                state.dragging = true;
+            }
+        }
+        if state.dragging {
+            if let Some(vp) = *self.tree_viewport_bounds.borrow() {
+                let top = f32::from(vp.origin.y);
+                let bottom = top + f32::from(vp.size.height);
+                let py = f32::from(pos.y);
+                let step: f32 = if py < top + 40.0 && py >= top - 40.0 {
+                    24.0
+                } else if py > bottom - 40.0 && py <= bottom + 40.0 {
+                    -24.0
+                } else {
+                    0.0
+                };
+                if step.abs() > 0.0 {
+                    let scroll_state = self.tree_scroll.0.borrow();
+                    let cur_y = f32::from(scroll_state.base_handle.offset().y);
+                    let min_y = -f32::from(scroll_state.base_handle.max_offset().y).max(0.0);
+                    let next_y = (cur_y + step).clamp(min_y, 0.0);
+                    scroll_state.base_handle.set_offset(point(px(0.), px(next_y)));
+                }
+            }
+            if let Some((dest_dir, label)) = self.resolve_tree_drop_target(&state.item, pos) {
+                state.hovered_drop_dir = Some(dest_dir);
+                state.hovered_drop_label = Some(label);
+            } else {
+                state.hovered_drop_dir = None;
+                state.hovered_drop_label = None;
+            }
+        }
+        self.tree_hold = Some(state);
+        cx.notify();
+    }
+
+    pub fn finish_tree_hold(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.tree_hold.take() else {
+            return;
+        };
+        if !state.dragging {
+            self.open_item_context_menu(state.item, window, cx);
+            return;
+        }
+        if let Some(dest_dir) = state.hovered_drop_dir {
+            let label = state
+                .hovered_drop_label
+                .unwrap_or_else(|| "Folder".to_string());
+            self.move_tree_item(&state.item, &dest_dir, &label, window, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub fn cancel_tree_hold(&mut self, cx: &mut Context<Self>) {
+        if self.tree_hold.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub fn move_tree_item(
+        &mut self,
+        item: &ItemContextTarget,
+        dest_dir: &Path,
+        dest_label: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.flush_active_note_sync(cx);
+        let src_path = item.path().to_path_buf();
+        let is_dir = item.is_dir();
+        let display_name = item.display_name().to_string();
+
+        match move_vault_item(&src_path, dest_dir, is_dir) {
+            Ok(new_path) => {
+                if new_path == src_path {
+                    cx.notify();
+                    return;
+                }
+                if is_dir {
+                    let old_rel = normalize_rel_path(&self.vault_root, &src_path);
+                    let new_rel = normalize_rel_path(&self.vault_root, &new_path);
+                    let remap_under_old = |p: &mut PathBuf| {
+                        if let Ok(suffix) = p.strip_prefix(&src_path) {
+                            *p = new_path.join(suffix);
+                        }
+                    };
+                    for p in &mut self.history_back {
+                        remap_under_old(p);
+                    }
+                    for p in &mut self.history_forward {
+                        remap_under_old(p);
+                    }
+                    for p in &mut self.recent_notes {
+                        remap_under_old(p);
+                    }
+                    if self.expanded_dirs.remove(&old_rel) && !new_rel.is_empty() {
+                        self.expanded_dirs.insert(new_rel);
+                    }
+                    if self
+                        .drawer_target_dir
+                        .as_ref()
+                        .is_some_and(|d| d.starts_with(&src_path))
+                    {
+                        if let Some(d) = self.drawer_target_dir.as_mut() {
+                            remap_under_old(d);
+                        }
+                    }
+                    let active_moved = self
+                        .active_note
+                        .as_ref()
+                        .and_then(|n| n.path.strip_prefix(&src_path).ok().map(|s| new_path.join(s)));
+                    if let Some(moved) = active_moved {
+                        self.open_note(moved, false, false, window, cx);
+                    }
+                } else {
+                    for p in &mut self.history_back {
+                        if *p == src_path {
+                            *p = new_path.clone();
+                        }
+                    }
+                    for p in &mut self.history_forward {
+                        if *p == src_path {
+                            *p = new_path.clone();
+                        }
+                    }
+                    for p in &mut self.recent_notes {
+                        if *p == src_path {
+                            *p = new_path.clone();
+                        }
+                    }
+                    if self.active_note.as_ref().is_some_and(|n| n.path == src_path) {
+                        self.open_note(new_path.clone(), false, false, window, cx);
+                    }
+                }
+                let dest_rel = normalize_rel_path(&self.vault_root, dest_dir);
+                if !dest_rel.is_empty() {
+                    self.expanded_dirs.insert(dest_rel);
+                }
+                self.status_banner = Some(format!("Moved '{display_name}' → {dest_label}"));
+                self.persist_workspace_state_async(cx);
+                self.refresh_vault_async(cx);
+                cx.notify();
+            }
+            Err(err) => {
+                self.status_banner = Some(format!("Move failed: {err}"));
+                cx.notify();
+            }
+        }
     }
 
     pub fn begin_context_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {

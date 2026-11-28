@@ -381,6 +381,7 @@ pub fn render_pane(
             TabKind::Font { .. } => {
                 font_view::render_font_tab(app, tab, cx).into_any_element()
             }
+            TabKind::Binary { view, .. } => view.clone().into_any_element(),
             TabKind::Typst { .. } => {
                 typst_view::render_typst_tab(app, side, tab, cx).into_any_element()
             }
@@ -395,7 +396,7 @@ pub fn render_pane(
                 code_view::render_code_tab(app, side, tab, cx).into_any_element()
             }
             TabKind::Image { .. } => {
-                code_view::render_image_tab(tab, app.zen_mode, cx).into_any_element()
+                code_view::render_image_tab(side, tab, app.zen_mode, cx).into_any_element()
             }
             TabKind::Pdf { .. } => {
                 pdf_view::render_pdf_tab(side, tab, app.zen_mode, cx).into_any_element()

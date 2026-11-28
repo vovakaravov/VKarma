@@ -1,5 +1,6 @@
 use gpui::{App, Hsla, px, rgb, rgba};
 use gpui_kit::component::{Theme, ThemeMode};
+use std::borrow::Cow;
 
 /// Kanagawa Dragon base with oniViolet (#957fb8) Obsidian-inspired accent.
 pub mod kd {
@@ -50,11 +51,24 @@ pub fn accent_alpha(alpha: u8) -> Hsla {
 
 /// Applies VKarma's Kanagawa Dragon palette to gpui-kit's global Theme.
 pub fn apply_mobile_theme(cx: &mut App) {
+    // Android 14+ removed static Roboto Bold/Italic TTFs from /system/fonts/,
+    // so register static Noto Sans Regular/Medium/Bold/Italic/BoldItalic faces.
+    if let Err(err) = cx.text_system().add_fonts(vec![
+        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Regular.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Medium.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Bold.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Italic.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-BoldItalic.ttf")),
+    ]) {
+        log::warn!("VKarma Mobile: failed to register bundled Noto Sans fonts: {err:#}");
+    }
+
     Theme::change(ThemeMode::Dark, None, cx);
 
     Theme::update(cx, |theme| {
         theme.radius = px(8.);
         theme.radius_lg = px(12.);
+        theme.font_family = "Noto Sans".into();
         theme.font_size = px(15.);
         theme.mono_font_size = px(13.5);
 

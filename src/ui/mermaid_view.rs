@@ -1,5 +1,6 @@
+use super::code_view::{IMG_FALLBACK_SIZE, ImageViewportState};
 use super::find_bar::{EditorFindBar, wrap_editor_with_find};
-use super::svg_view::{SvgBgMode, render_svg_preview_box};
+use super::svg_view::{SvgBgMode, render_vector_preview_viewport};
 use super::{PaneSide, TabKind, TypstViewMode, VKarmaApp};
 use crate::formats::mermaid::mermaid_to_svg;
 use crate::formats::svg_engine::{SvgRenderResult, render_svg_to_image};
@@ -27,7 +28,7 @@ pub struct MermaidView {
     _ed_sub: Subscription,
     pub view_mode: TypstViewMode,
     pub dark_theme: bool,
-    pub zoom: f32,
+    pub viewport: ImageViewportState,
     doc_path: PathBuf,
     svg_text: Option<String>,
     rendered: Option<SvgRenderResult>,
@@ -73,7 +74,7 @@ impl MermaidView {
             _ed_sub: ed_sub,
             view_mode: TypstViewMode::Split,
             dark_theme: true,
-            zoom: 1.0,
+            viewport: ImageViewportState::new_fit(),
             doc_path,
             svg_text,
             rendered,
@@ -116,6 +117,13 @@ impl MermaidView {
         self.doc_path = new_path;
     }
 
+    pub fn base_size(&self) -> (f32, f32) {
+        self.rendered
+            .as_ref()
+            .map(|res| (res.width.max(1.0), res.height.max(1.0)))
+            .unwrap_or(IMG_FALLBACK_SIZE)
+    }
+
     pub fn value(&self, cx: &App) -> String {
         self.editor.read(cx).value().to_string()
     }
@@ -125,10 +133,10 @@ impl MermaidView {
             "Diagram Error".to_string()
         } else if let Some(ref res) = self.rendered {
             format!(
-                "{:.0}x{:.0} · {}%",
+                "{:.0}×{:.0} · {}",
                 res.width,
                 res.height,
-                (self.zoom * 100.0).round() as i32
+                self.viewport.summary_zoom()
             )
         } else {
             "Mermaid".to_string()
@@ -169,7 +177,7 @@ fn compile_mermaid(
 
 impl Render for MermaidView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let preview = render_svg_preview_box(
+        let preview = render_vector_preview_viewport(
             self.rendered.as_ref(),
             self.last_error.as_deref(),
             if self.dark_theme {
@@ -177,8 +185,13 @@ impl Render for MermaidView {
             } else {
                 SvgBgMode::Light
             },
-            self.zoom,
-            SharedString::from(format!("mmd-scroll-{:?}", cx.entity_id())),
+            &self.viewport,
+            SharedString::from(format!("mmd-viewport-{:?}", cx.entity_id())),
+            cx,
+            |this| {
+                let sz = this.base_size();
+                (&mut this.viewport, sz)
+            },
         );
         let editor_pane = wrap_editor_with_find(
             Editor::new(&self.editor)
@@ -226,6 +239,9 @@ pub fn render_mermaid_tab(
     let mv = view.read(cx);
     let view_mode = mv.view_mode;
     let dark_theme = mv.dark_theme;
+    let (base_w, base_h) = mv.base_size();
+    let is_fit = mv.viewport.is_fit();
+    let zoom_label = mv.viewport.zoom_label(base_w, base_h);
     let summary = mv.summary();
     let find_open = mv.is_find_open(cx);
 
@@ -233,6 +249,7 @@ pub fn render_mermaid_tab(
     let v_split = view.clone();
     let v_prev = view.clone();
     let v_theme = view.clone();
+    let v_fit = view.clone();
     let v_zout = view.clone();
     let v_z100 = view.clone();
     let v_zin = view.clone();
@@ -337,25 +354,49 @@ pub fn render_mermaid_tab(
                             })),
                     )
                     .child(
+                        Button::new(SharedString::from(format!("mmd-fit-{tab_id}")))
+                            .with_variant(if is_fit {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Ghost
+                            })
+                            .xsmall()
+                            .label("Fit")
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                v_fit.update(cx, |v, cx| {
+                                    v.viewport.reset_fit();
+                                    cx.notify();
+                                });
+                            })),
+                    )
+                    .child(
                         Button::new(SharedString::from(format!("mmd-zout-{tab_id}")))
                             .ghost()
                             .xsmall()
                             .icon(IconName::ZoomOut)
+                            .tooltip("Zoom Out (Ctrl+Scroll)")
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 v_zout.update(cx, |v, cx| {
-                                    v.zoom = (v.zoom - 0.15).clamp(0.2, 4.0);
+                                    let (bw, bh) = v.base_size();
+                                    v.viewport.zoom_around_center(bw, bh, 1.0 / 1.25);
                                     cx.notify();
                                 });
                             })),
                     )
                     .child(
                         Button::new(SharedString::from(format!("mmd-z100-{tab_id}")))
-                            .ghost()
+                            .with_variant(if !is_fit {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Ghost
+                            })
                             .xsmall()
-                            .label("100%")
+                            .label(zoom_label)
+                            .tooltip("Reset Zoom to 100% (Ctrl+Scroll: Zoom · Scroll: Up/Down · Shift+Scroll: Left/Right)")
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 v_z100.update(cx, |v, cx| {
-                                    v.zoom = 1.0;
+                                    let (bw, bh) = v.base_size();
+                                    v.viewport.reset_100(bw, bh);
                                     cx.notify();
                                 });
                             })),
@@ -365,9 +406,11 @@ pub fn render_mermaid_tab(
                             .ghost()
                             .xsmall()
                             .icon(IconName::ZoomIn)
+                            .tooltip("Zoom In (Ctrl+Scroll)")
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 v_zin.update(cx, |v, cx| {
-                                    v.zoom = (v.zoom + 0.15).clamp(0.2, 4.0);
+                                    let (bw, bh) = v.base_size();
+                                    v.viewport.zoom_around_center(bw, bh, 1.25);
                                     cx.notify();
                                 });
                             })),

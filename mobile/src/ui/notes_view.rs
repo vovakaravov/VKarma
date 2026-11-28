@@ -1,4 +1,4 @@
-use super::{ActiveNote, DrawerCreateKind, ItemContextTarget, VKarmaMobileApp};
+use super::{ActiveNote, DrawerCreateKind, ItemContextTarget, TreeRowBound, VKarmaMobileApp};
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use crate::vault::{MarkdownFormatAction, find_line_matches};
 use gpui::{prelude::*, *};
@@ -533,6 +533,7 @@ fn render_formatting_bar(
         ("h", "#", Some(MarkdownFormatAction::Heading)),
         ("b", "B", Some(MarkdownFormatAction::Bold)),
         ("i", "I", Some(MarkdownFormatAction::Italic)),
+        ("s", "S", Some(MarkdownFormatAction::Strikethrough)),
         ("chk", "[ ]", Some(MarkdownFormatAction::Checkbox)),
         ("lst", "•", Some(MarkdownFormatAction::Bullet)),
         ("qt", ">", Some(MarkdownFormatAction::Quote)),
@@ -578,8 +579,15 @@ fn render_formatting_bar(
                         .items_center()
                         .justify_center()
                         .text_xs()
-                        .font_weight(FontWeight::BOLD)
+                        .font_weight(if id == "b" {
+                            FontWeight::BOLD
+                        } else {
+                            FontWeight::SEMIBOLD
+                        })
+                        .when(id == "i", |el| el.italic())
+                        .when(id == "s", |el| el.line_through())
                         .text_color(hex_color(kd::FG))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.apply_editor_format(act, window, cx);
                         }))
@@ -1208,6 +1216,29 @@ pub fn render_sidebar_drawer(
     let active_path = app.active_note.as_ref().map(|n| n.path.clone());
     let app_weak: AnyWeakEntity = cx.entity().downgrade().into();
 
+    app.tree_row_bounds.borrow_mut().clear();
+    *app.tree_root_drop_bounds.borrow_mut() = None;
+    let hold_snapshot = app.tree_hold.clone();
+    let row_bounds_store = Rc::clone(&app.tree_row_bounds);
+    let root_drop_store = Rc::clone(&app.tree_root_drop_bounds);
+    let viewport_bounds_store = Rc::clone(&app.tree_viewport_bounds);
+    let root_hovered = hold_snapshot
+        .as_ref()
+        .is_some_and(|h| h.dragging && h.hovered_drop_dir.as_ref() == Some(&app.vault_root));
+    let can_drop_root = hold_snapshot
+        .as_ref()
+        .is_some_and(|h| h.dragging && h.item.path().parent() != Some(app.vault_root.as_path()));
+    let hold_ghost = hold_snapshot.as_ref().filter(|h| h.dragging).map(|h| {
+        (
+            h.item.display_name().to_string(),
+            h.item.is_dir(),
+            h.current_pos,
+            h.hovered_drop_label.clone(),
+        )
+    });
+    let hold_stay_hint = hold_snapshot.as_ref().is_some_and(|h| !h.dragging);
+    let gesture_weak = app_weak.clone();
+
     div()
         .id("obs-drawer-overlay")
         .size_full()
@@ -1388,175 +1419,373 @@ pub fn render_sidebar_drawer(
                             )
                         }),
                 )
-                .child(if row_count == 0 {
+                .when(can_drop_root, |col| {
+                    let rds = Rc::clone(&root_drop_store);
+                    col.child(
+                        div()
+                            .id("drw-root-drop")
+                            .relative()
+                            .w_full()
+                            .h(px(34.))
+                            .px_3()
+                            .bg(if root_hovered {
+                                accent_alpha(0x36)
+                            } else {
+                                hex_color(kd::BG_DEEP)
+                            })
+                            .border_b_1()
+                            .border_color(if root_hovered {
+                                hex_color(kd::ACCENT)
+                            } else {
+                                hex_color(kd::BORDER_SUBTLE)
+                            })
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                canvas(
+                                    move |bounds, _, _| {
+                                        *rds.borrow_mut() = Some(bounds);
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                            .child(svg_icon(
+                                IconName::Folder,
+                                13.,
+                                if root_hovered {
+                                    kd::ACCENT_HOVER
+                                } else {
+                                    kd::FG_MUTED
+                                },
+                            ))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(hex_color(if root_hovered {
+                                        kd::ACCENT_HOVER
+                                    } else {
+                                        kd::FG_SUBTLE
+                                    }))
+                                    .child(format!("Move to Vault Root ({vault_name})")),
+                            ),
+                    )
+                })
+                .child(
                     div()
+                        .id("drw-tree-vp")
+                        .relative()
                         .flex_1()
                         .min_h_0()
                         .w_full()
-                        .p_4()
-                        .text_xs()
-                        .text_color(hex_color(kd::FG_MUTED))
-                        .child(if app.vault_indexing {
-                            "Indexing vault…"
-                        } else {
-                            "No matching notes in vault."
-                        })
-                        .into_any_element()
-                } else {
-                    uniform_list("obsidian-file-tree", row_count, move |range, _, _| {
-                        range
-                            .map(|ix| {
-                                let row = &rows[ix];
-                                let is_active =
-                                    !row.is_dir && active_path.as_ref() == Some(&row.path);
-                                let indent = px(10.0 + (row.depth.min(5) as f32) * 14.0);
-                                let is_dir = row.is_dir;
-                                let rel_dir = row.rel_path.clone();
-                                let lp_rel = row.rel_path.clone();
-                                let lp_name = row.display_name.clone();
-                                let row_path = row.path.clone();
-                                let lp_path = row.path.clone();
-                                let weak = app_weak.clone();
-                                let lp_weak = app_weak.clone();
-
-                                let right_meta = if is_dir {
-                                    format!("{}", row.child_count)
-                                } else if !matches!(row.ext.as_str(), "" | "md" | "markdown") {
-                                    row.ext.to_uppercase()
-                                } else {
-                                    String::new()
-                                };
-
-                                let row_icon = if is_dir {
-                                    if row.is_expanded {
-                                        svg_icon(IconName::ChevronDown, 14., kd::ACCENT_HOVER)
-                                    } else {
-                                        svg_icon(IconName::ChevronRight, 14., kd::ACCENT_HOVER)
+                        .flex()
+                        .flex_col()
+                        .child(
+                            canvas(
+                                {
+                                    let vp_store = Rc::clone(&viewport_bounds_store);
+                                    move |bounds, _, _| {
+                                        *vp_store.borrow_mut() = Some(bounds);
                                     }
+                                },
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        )
+                        .child(if row_count == 0 {
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .w_full()
+                                .p_4()
+                                .text_xs()
+                                .text_color(hex_color(kd::FG_MUTED))
+                                .child(if app.vault_indexing {
+                                    "Indexing vault…"
                                 } else {
-                                    svg_icon(
-                                        IconName::FileText,
-                                        13.,
-                                        if is_active { kd::ACCENT_HOVER } else { kd::FG_MUTED },
-                                    )
-                                };
+                                    "No matching notes in vault."
+                                })
+                                .into_any_element()
+                        } else {
+                            let hold_item_path = hold_snapshot
+                                .as_ref()
+                                .map(|h| h.item.path().to_path_buf());
+                            let hold_is_dragging =
+                                hold_snapshot.as_ref().is_some_and(|h| h.dragging);
+                            let hovered_drop = hold_snapshot
+                                .as_ref()
+                                .filter(|h| h.dragging)
+                                .and_then(|h| h.hovered_drop_dir.clone());
+                            let row_bounds = Rc::clone(&row_bounds_store);
 
-                                div()
-                                    .id(SharedString::from(format!("tree-row-{ix}")))
-                                    .relative()
-                                    .w_full()
-                                    .h(px(42.))
-                                    .pl(indent)
-                                    .pr_3()
-                                    .cursor_pointer()
-                                    .bg(if is_active {
-                                        accent_alpha(0x2e)
-                                    } else {
-                                        gpui::transparent_black()
-                                    })
-                                    .border_l_2()
-                                    .border_color(if is_active {
-                                        hex_color(kd::ACCENT)
-                                    } else {
-                                        gpui::transparent_black()
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap_2()
-                                    .on_click(move |_, window, cx| {
-                                        if let Some(any_ent) = weak.upgrade()
-                                            && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
-                                        {
-                                            ent.update(cx, |this, cx| {
-                                                if is_dir {
-                                                    this.drawer_target_dir = Some(row_path.clone());
-                                                    this.toggle_tree_dir(rel_dir.clone(), cx);
-                                                } else {
-                                                    this.open_note(
-                                                        row_path.clone(),
-                                                        false,
-                                                        true,
-                                                        window,
-                                                        cx,
-                                                    );
-                                                }
-                                            });
-                                        }
-                                    })
-                                    .child(long_press_overlay(move |_, window, cx| {
-                                        if let Some(any_ent) = lp_weak.upgrade()
-                                            && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
-                                        {
-                                            let target = if is_dir {
-                                                ItemContextTarget::Folder {
-                                                    path: lp_path.clone(),
-                                                    rel_path: lp_rel.clone(),
-                                                    display_name: lp_name.clone(),
-                                                }
+                            uniform_list("obsidian-file-tree", row_count, move |range, _, _| {
+                                range
+                                    .map(|ix| {
+                                        let row = &rows[ix];
+                                        let is_active =
+                                            !row.is_dir && active_path.as_ref() == Some(&row.path);
+                                        let is_held = hold_item_path.as_ref() == Some(&row.path);
+                                        let is_drop_folder = row.is_dir
+                                            && hovered_drop.as_ref() == Some(&row.path);
+                                        let indent =
+                                            px(10.0 + (row.depth.min(5) as f32) * 14.0);
+                                        let is_dir = row.is_dir;
+                                        let rel_dir = row.rel_path.clone();
+                                        let lp_rel = row.rel_path.clone();
+                                        let lp_name = row.display_name.clone();
+                                        let row_path = row.path.clone();
+                                        let lp_path = row.path.clone();
+                                        let weak = app_weak.clone();
+                                        let lp_weak = app_weak.clone();
+
+                                        let b_store = Rc::clone(&row_bounds);
+                                        let b_path = row.path.clone();
+                                        let b_rel = row.rel_path.clone();
+                                        let b_name = row.display_name.clone();
+
+                                        let right_meta = if is_dir {
+                                            format!("{}", row.child_count)
+                                        } else if !matches!(
+                                            row.ext.as_str(),
+                                            "" | "md" | "markdown"
+                                        ) {
+                                            row.ext.to_uppercase()
+                                        } else {
+                                            String::new()
+                                        };
+
+                                        let row_icon = if is_dir {
+                                            if row.is_expanded {
+                                                svg_icon(
+                                                    IconName::ChevronDown,
+                                                    14.,
+                                                    kd::ACCENT_HOVER,
+                                                )
                                             } else {
-                                                ItemContextTarget::Note {
-                                                    path: lp_path.clone(),
-                                                    rel_path: lp_rel.clone(),
-                                                    display_name: lp_name.clone(),
-                                                }
-                                            };
-                                            ent.update(cx, |this, cx| {
-                                                this.open_item_context_menu(target, window, cx);
-                                            });
-                                        }
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .w(px(16.))
-                                                    .flex_shrink_0()
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .child(row_icon),
+                                                svg_icon(
+                                                    IconName::ChevronRight,
+                                                    14.,
+                                                    kd::ACCENT_HOVER,
+                                                )
+                                            }
+                                        } else {
+                                            svg_icon(
+                                                IconName::FileText,
+                                                13.,
+                                                if is_active {
+                                                    kd::ACCENT_HOVER
+                                                } else {
+                                                    kd::FG_MUTED
+                                                },
                                             )
+                                        };
+
+                                        div()
+                                            .id(SharedString::from(format!("tree-row-{ix}")))
+                                            .relative()
+                                            .w_full()
+                                            .h(px(42.))
+                                            .pl(indent)
+                                            .pr_3()
+                                            .cursor_pointer()
+                                            .when(is_held && hold_is_dragging, |el| el.opacity(0.42))
+                                            .bg(if is_drop_folder {
+                                                accent_alpha(0x3a)
+                                            } else if is_held {
+                                                accent_alpha(0x24)
+                                            } else if is_active {
+                                                accent_alpha(0x2e)
+                                            } else {
+                                                gpui::transparent_black()
+                                            })
+                                            .border_l_2()
+                                            .border_color(if is_drop_folder || is_held || is_active {
+                                                hex_color(kd::ACCENT)
+                                            } else {
+                                                gpui::transparent_black()
+                                            })
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .on_click(move |_, window, cx| {
+                                                if let Some(any_ent) = weak.upgrade()
+                                                    && let Ok(ent) =
+                                                        any_ent.downcast::<VKarmaMobileApp>()
+                                                {
+                                                    ent.update(cx, |this, cx| {
+                                                        if is_dir {
+                                                            this.drawer_target_dir =
+                                                                Some(row_path.clone());
+                                                            this.toggle_tree_dir(
+                                                                rel_dir.clone(),
+                                                                cx,
+                                                            );
+                                                        } else {
+                                                            this.open_note(
+                                                                row_path.clone(),
+                                                                false,
+                                                                true,
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        }
+                                                    });
+                                                }
+                                            })
+                                            .child({
+                                                let bs = Rc::clone(&b_store);
+                                                let bp = b_path.clone();
+                                                let br = b_rel.clone();
+                                                let bn = b_name.clone();
+                                                canvas(
+                                                    move |bounds, window, _| {
+                                                        bs.borrow_mut().push(TreeRowBound {
+                                                            bounds,
+                                                            path: bp.clone(),
+                                                            rel_path: br.clone(),
+                                                            display_name: bn.clone(),
+                                                            is_dir,
+                                                        });
+                                                        window.insert_hitbox(
+                                                            bounds,
+                                                            gpui::HitboxBehavior::Normal,
+                                                        )
+                                                    },
+                                                    move |_bounds, hitbox, window, _cx| {
+                                                        let lp_weak = lp_weak.clone();
+                                                        let lp_path = lp_path.clone();
+                                                        let lp_rel = lp_rel.clone();
+                                                        let lp_name = lp_name.clone();
+                                                        window.on_mouse_event(
+                                                            move |ev: &gpui::LongPressEvent,
+                                                                  phase,
+                                                                  window,
+                                                                  cx| {
+                                                                if phase
+                                                                    == gpui::DispatchPhase::Bubble
+                                                                    && ev.phase
+                                                                        == gpui::TouchPhase::Started
+                                                                    && !window.default_prevented()
+                                                                    && hitbox.is_hovered(window)
+                                                                {
+                                                                    window.prevent_default();
+                                                                    cx.stop_propagation();
+                                                                    if let Some(any_ent) =
+                                                                        lp_weak.upgrade()
+                                                                        && let Ok(ent) = any_ent
+                                                                            .downcast::<VKarmaMobileApp>()
+                                                                    {
+                                                                        let target = if is_dir {
+                                                                            ItemContextTarget::Folder {
+                                                                                path: lp_path.clone(),
+                                                                                rel_path: lp_rel.clone(),
+                                                                                display_name: lp_name.clone(),
+                                                                            }
+                                                                        } else {
+                                                                            ItemContextTarget::Note {
+                                                                                path: lp_path.clone(),
+                                                                                rel_path: lp_rel.clone(),
+                                                                                display_name: lp_name.clone(),
+                                                                            }
+                                                                        };
+                                                                        ent.update(cx, |this, cx| {
+                                                                            this.begin_tree_hold(
+                                                                                target,
+                                                                                ev.position,
+                                                                                window,
+                                                                                cx,
+                                                                            );
+                                                                        });
+                                                                    }
+                                                                }
+                                                            },
+                                                        );
+                                                    },
+                                                )
+                                                .absolute()
+                                                .inset_0()
+                                            })
                                             .child(
-                                                div()
+                                                h_flex()
                                                     .flex_1()
                                                     .min_w_0()
-                                                    .text_sm()
-                                                    .font_weight(if is_dir || is_active {
-                                                        FontWeight::SEMIBOLD
-                                                    } else {
-                                                        FontWeight::NORMAL
-                                                    })
-                                                    .text_color(hex_color(if is_active {
-                                                        kd::ACCENT_HOVER
-                                                    } else {
-                                                        kd::FG
-                                                    }))
-                                                    .truncate()
-                                                    .child(row.display_name.clone()),
-                                            ),
-                                    )
-                                    .when(!right_meta.is_empty(), |r| {
-                                        r.child(
-                                            div()
-                                                .flex_shrink_0()
-                                                .text_size(px(10.5))
-                                                .text_color(hex_color(kd::FG_MUTED))
-                                                .child(right_meta),
-                                        )
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .child(
+                                                        div()
+                                                            .w(px(16.))
+                                                            .flex_shrink_0()
+                                                            .flex()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .child(row_icon),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w_0()
+                                                            .text_sm()
+                                                            .font_weight(if is_dir || is_active {
+                                                                FontWeight::SEMIBOLD
+                                                            } else {
+                                                                FontWeight::NORMAL
+                                                            })
+                                                            .text_color(hex_color(
+                                                                if is_drop_folder || is_active {
+                                                                    kd::ACCENT_HOVER
+                                                                } else {
+                                                                    kd::FG
+                                                                },
+                                                            ))
+                                                            .truncate()
+                                                            .child(row.display_name.clone()),
+                                                    ),
+                                            )
+                                            .when(!right_meta.is_empty(), |r| {
+                                                r.child(
+                                                    div()
+                                                        .flex_shrink_0()
+                                                        .text_size(px(10.5))
+                                                        .text_color(hex_color(if is_drop_folder {
+                                                            kd::ACCENT_HOVER
+                                                        } else {
+                                                            kd::FG_MUTED
+                                                        }))
+                                                        .child(if is_drop_folder {
+                                                            "Drop".to_string()
+                                                        } else {
+                                                            right_meta
+                                                        }),
+                                                )
+                                            })
                                     })
+                                    .collect()
                             })
-                            .collect()
-                    })
-                    .track_scroll(&app.tree_scroll)
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .into_any_element()
+                            .track_scroll(&app.tree_scroll)
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .into_any_element()
+                        }),
+                )
+                .when(hold_stay_hint, |col| {
+                    col.child(
+                        div()
+                            .w_full()
+                            .px_3()
+                            .py_1()
+                            .bg(accent_alpha(0x1e))
+                            .border_t_1()
+                            .border_color(hex_color(kd::BORDER_SUBTLE))
+                            .text_size(px(10.5))
+                            .text_color(hex_color(kd::ACCENT_HOVER))
+                            .child("Drag to move · Release in place for options"),
+                    )
                 })
                 .child(
                     v_flex()
@@ -1624,8 +1853,117 @@ pub fn render_sidebar_drawer(
                         .when(app.safe_area.bottom > 0.0, |col| {
                             col.child(div().w_full().h(px(app.safe_area.bottom)))
                         }),
-                ),
+                )
+                .child({
+                    let gweak = gesture_weak.clone();
+                    canvas(
+                        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+                        move |_, _, window, _| {
+                            let gw = gweak.clone();
+                            window.on_mouse_event(
+                                move |ev: &gpui::LongPressEvent, phase, window, cx| {
+                                    if phase != gpui::DispatchPhase::Bubble {
+                                        return;
+                                    }
+                                    match ev.phase {
+                                        gpui::TouchPhase::Moved => {
+                                            if let Some(any_ent) = gw.upgrade()
+                                                && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                            {
+                                                ent.update(cx, |this, cx| {
+                                                    if this.tree_hold.is_some() {
+                                                        window.prevent_default();
+                                                        cx.stop_propagation();
+                                                        this.update_tree_hold_move(ev.position, cx);
+                                                    }
+                                                });
+                                            }
+                                        }
+                                        gpui::TouchPhase::Ended => {
+                                            if let Some(any_ent) = gw.upgrade()
+                                                && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                            {
+                                                ent.update(cx, |this, cx| {
+                                                    if this.tree_hold.is_some() {
+                                                        window.prevent_default();
+                                                        cx.stop_propagation();
+                                                        this.finish_tree_hold(window, cx);
+                                                    }
+                                                });
+                                            }
+                                        }
+                                        gpui::TouchPhase::Cancelled => {
+                                            if let Some(any_ent) = gw.upgrade()
+                                                && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                            {
+                                                ent.update(cx, |this, cx| {
+                                                    if this.tree_hold.is_some() {
+                                                        this.cancel_tree_hold(cx);
+                                                    }
+                                                });
+                                            }
+                                        }
+                                        gpui::TouchPhase::Started => {}
+                                    }
+                                },
+                            );
+                        },
+                    )
+                    .absolute()
+                    .inset_0()
+                }),
         )
+        .when_some(hold_ghost, |overlay, (name, is_dir, pos, dest_label)| {
+            let gx = (f32::from(pos.x) - 64.0).clamp(8.0, (drawer_w - 180.0).max(8.0));
+            let gy = (f32::from(pos.y) - 22.0).max(8.0);
+            overlay.child(
+                h_flex()
+                    .id("drw-drag-ghost")
+                    .absolute()
+                    .left(px(gx))
+                    .top(px(gy))
+                    .max_w(px(230.))
+                    .px_3()
+                    .py_1p5()
+                    .gap_1p5()
+                    .items_center()
+                    .rounded(px(10.))
+                    .bg(hex_color(kd::BG_PANEL))
+                    .border_1()
+                    .border_color(hex_color(kd::ACCENT))
+                    .shadow_lg()
+                    .child(svg_icon(
+                        if is_dir {
+                            IconName::Folder
+                        } else {
+                            IconName::FileText
+                        },
+                        14.,
+                        kd::ACCENT_HOVER,
+                    ))
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(hex_color(kd::FG))
+                            .truncate()
+                            .child(name),
+                    )
+                    .when_some(dest_label, |pill, dst| {
+                        pill.child(
+                            div()
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded(px(5.))
+                                .bg(accent_alpha(0x36))
+                                .text_size(px(10.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(hex_color(kd::ACCENT_HOVER))
+                                .child(format!("→ {dst}")),
+                        )
+                    }),
+            )
+        })
 }
 
 fn drawer_tool_btn(

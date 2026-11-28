@@ -1,5 +1,5 @@
 use super::{CodeViewMode, TabKind, VKarmaApp};
-use crate::spreadsheet::cell_ref;
+use crate::spreadsheet::{CellRange, format_compact_stat};
 use crate::theme::{hex_color, kd};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
@@ -75,16 +75,43 @@ pub fn render_status_bar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl I
             }
             TabKind::Spreadsheet {
                 doc,
+                active_sheet,
                 active_row,
                 active_col,
+                anchor_row,
+                anchor_col,
                 ..
             } => {
-                format!(
-                    "{} · {} · Cell {}",
-                    tab.rel_path,
-                    doc.format.label(),
-                    cell_ref(*active_row, *active_col)
-                )
+                let range = CellRange::from_points(*anchor_row, *anchor_col, *active_row, *active_col);
+                if range.is_single() {
+                    format!(
+                        "{} · {} · Cell {}",
+                        tab.rel_path,
+                        doc.format.label(),
+                        range.a1_notation()
+                    )
+                } else {
+                    let st = doc.range_stats(*active_sheet, range);
+                    if st.numeric_count > 0 {
+                        format!(
+                            "{} · {} · {} · Count: {} · Sum: {} · Avg: {}",
+                            tab.rel_path,
+                            doc.format.label(),
+                            range.a1_notation(),
+                            st.count,
+                            format_compact_stat(st.sum),
+                            format_compact_stat(st.avg)
+                        )
+                    } else {
+                        format!(
+                            "{} · {} · {} · Count: {}",
+                            tab.rel_path,
+                            doc.format.label(),
+                            range.a1_notation(),
+                            st.count
+                        )
+                    }
+                }
             }
             TabKind::Code {
                 language,
@@ -186,20 +213,21 @@ pub fn render_status_bar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl I
                     *file_size_bytes as f64 / 1024.0
                 )
             }
+            TabKind::Binary { view, .. } => {
+                format!("{} · {}", tab.rel_path, view.read(cx).summary())
+            }
             TabKind::Image {
-                zoom,
-                fit_to_view,
+                viewport,
+                format_label,
                 file_size_bytes,
+                ..
             } => {
-                let z = if *fit_to_view {
-                    "Fit".to_string()
-                } else {
-                    format!("{}%", (zoom * 100.0).round() as i32)
-                };
                 format!(
-                    "{} · {:.1} KB · {z}",
+                    "{} · {} · {:.1} KB · {}",
                     tab.rel_path,
-                    *file_size_bytes as f64 / 1024.0
+                    format_label,
+                    *file_size_bytes as f64 / 1024.0,
+                    viewport.summary_zoom()
                 )
             }
             TabKind::Pdf {

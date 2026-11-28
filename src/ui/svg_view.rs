@@ -1,3 +1,4 @@
+use super::code_view::{IMG_FALLBACK_SIZE, ImageViewportState};
 use super::find_bar::{EditorFindBar, wrap_editor_with_find};
 use super::{PaneSide, TabKind, VKarmaApp};
 use crate::formats::svg_engine::{SvgRenderResult, render_svg_to_image};
@@ -6,13 +7,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Editor, EditorState, InputEvent};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, ObjectFit, ParentElement, Render, SharedString,
-    Styled, StyledImage as _, Subscription, Window, canvas, div, fill, img, point,
-    prelude::FluentBuilder as _, px, size,
+    Focusable, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ObjectFit, ParentElement, Render, ScrollEvent, SharedString,
+    StatefulInteractiveElement as _, Styled, StyledImage as _, Subscription, Window, canvas, div,
+    fill, img, point, prelude::FluentBuilder as _, px, size,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -42,7 +43,7 @@ pub struct SvgView {
     _ed_sub: Subscription,
     pub view_mode: SvgViewMode,
     pub bg_mode: SvgBgMode,
-    pub zoom: f32,
+    pub viewport: ImageViewportState,
     doc_path: PathBuf,
     pub rendered: Option<SvgRenderResult>,
     pub last_error: Option<String>,
@@ -100,12 +101,19 @@ impl SvgView {
             _ed_sub: ed_sub,
             view_mode: SvgViewMode::Split,
             bg_mode: SvgBgMode::Checkerboard,
-            zoom: 1.0,
+            viewport: ImageViewportState::new_fit(),
             doc_path,
             rendered,
             last_error,
             focus_handle: cx.focus_handle(),
         }
+    }
+
+    pub fn base_size(&self) -> (f32, f32) {
+        self.rendered
+            .as_ref()
+            .map(|res| (res.width.max(1.0), res.height.max(1.0)))
+            .unwrap_or(IMG_FALLBACK_SIZE)
     }
 
     pub fn is_find_open(&self, cx: &App) -> bool {
@@ -136,11 +144,11 @@ impl SvgView {
     pub fn summary(&self) -> String {
         if let Some(ref res) = self.rendered {
             format!(
-                "{:.0}x{:.0} · {} elems · {}%",
+                "{:.0}×{:.0} · {} elems · {}",
                 res.width,
                 res.height,
                 res.element_count,
-                (self.zoom * 100.0).round() as i32
+                self.viewport.summary_zoom()
             )
         } else {
             "SVG Error".to_string()
@@ -157,12 +165,14 @@ impl SvgView {
     }
 }
 
-pub(crate) fn render_svg_preview_box(
+pub(crate) fn render_vector_preview_viewport<V: 'static>(
     rendered: Option<&SvgRenderResult>,
     last_error: Option<&str>,
     bg_mode: SvgBgMode,
-    zoom: f32,
-    scroll_id: SharedString,
+    viewport: &ImageViewportState,
+    viewport_id: SharedString,
+    cx: &mut Context<V>,
+    viewport_mut: impl Fn(&mut V) -> (&mut ImageViewportState, (f32, f32)) + Copy + 'static,
 ) -> AnyElement {
     let checker_canvas = (bg_mode == SvgBgMode::Checkerboard).then(|| {
         canvas(
@@ -201,28 +211,51 @@ pub(crate) fn render_svg_preview_box(
         SvgBgMode::Light => hex_color(0xf4f1ea),
     };
 
+    let (base_w, base_h) = rendered
+        .map(|res| (res.width.max(1.0), res.height.max(1.0)))
+        .unwrap_or(IMG_FALLBACK_SIZE);
+    let (render_zoom, pan_x, pan_y) = viewport.render_layout(base_w, base_h);
+    let render_w = (base_w * render_zoom).max(8.0);
+    let render_h = (base_h * render_zoom).max(8.0);
+    let is_fit = viewport.is_fit();
+    let is_dragging = viewport.is_dragging();
+    let vp_tracker = viewport.viewport_tracker_canvas();
+
     let content: AnyElement = if let Some(err) = last_error {
         div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
             .p_6()
-            .max_w(px(520.))
-            .rounded(px(8.))
-            .bg(hex_color(kd::BG_SIDEBAR))
-            .border_1()
-            .border_color(hex_color(kd::RED))
-            .text_xs()
-            .text_color(hex_color(kd::RED))
-            .child(err.to_string())
+            .child(
+                div()
+                    .p_6()
+                    .max_w(px(520.))
+                    .rounded(px(8.))
+                    .bg(hex_color(kd::BG_SIDEBAR))
+                    .border_1()
+                    .border_color(hex_color(kd::RED))
+                    .text_xs()
+                    .text_color(hex_color(kd::RED))
+                    .child(err.to_string()),
+            )
             .into_any_element()
     } else if let Some(res) = rendered {
-        let disp_w = (res.width * zoom).clamp(48.0, 2800.0);
-        let disp_h = (res.height * zoom).clamp(48.0, 2800.0);
         img(Arc::clone(&res.image))
-            .w(px(disp_w))
-            .h(px(disp_h))
             .object_fit(ObjectFit::Contain)
+            .absolute()
+            .left(px(pan_x))
+            .top(px(pan_y))
+            .w(px(render_w))
+            .h(px(render_h))
             .into_any_element()
     } else {
         div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
             .text_xs()
             .text_color(hex_color(kd::FG_MUTED))
             .child("Rendering vector graphic…")
@@ -230,32 +263,69 @@ pub(crate) fn render_svg_preview_box(
     };
 
     div()
+        .id(viewport_id)
         .relative()
         .size_full()
+        .overflow_hidden()
         .bg(solid_bg)
+        .when(!is_fit && !is_dragging, |this| this.cursor_grab())
+        .when(!is_fit && is_dragging, |this| this.cursor_grabbing())
         .when_some(checker_canvas, |this, ch| this.child(ch))
-        .child(
-            div()
-                .id(scroll_id)
-                .size_full()
-                .overflow_y_scrollbar()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p_6()
-                .child(content),
+        .child(vp_tracker)
+        .child(content)
+        .on_scroll(cx.listener(move |this, ev: &ScrollEvent, _window, cx| {
+            let (vp, (bw, bh)) = viewport_mut(this);
+            if vp.handle_scroll(bw, bh, ev) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                let (vp, (bw, bh)) = viewport_mut(this);
+                if vp.begin_drag(bw, bh, f32::from(ev.position.x), f32::from(ev.position.y)) {
+                    cx.notify();
+                }
+            }),
+        )
+        .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _window, cx| {
+            let (vp, (bw, bh)) = viewport_mut(this);
+            if vp.update_drag(
+                bw,
+                bh,
+                f32::from(ev.position.x),
+                f32::from(ev.position.y),
+                ev.pressed_button == Some(MouseButton::Left),
+            ) {
+                cx.notify();
+            }
+        }))
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(move |this, _ev: &MouseUpEvent, _window, cx| {
+                let (vp, _) = viewport_mut(this);
+                if vp.end_drag() {
+                    cx.notify();
+                }
+            }),
         )
         .into_any_element()
 }
 
 impl Render for SvgView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let preview = render_svg_preview_box(
+        let preview = render_vector_preview_viewport(
             self.rendered.as_ref(),
             self.last_error.as_deref(),
             self.bg_mode,
-            self.zoom,
-            SharedString::from(format!("svg-scroll-{:?}", cx.entity_id())),
+            &self.viewport,
+            SharedString::from(format!("svg-viewport-{:?}", cx.entity_id())),
+            cx,
+            |this| {
+                let sz = this.base_size();
+                (&mut this.viewport, sz)
+            },
         );
         let editor_pane = wrap_editor_with_find(
             Editor::new(&self.editor)
@@ -303,6 +373,9 @@ pub fn render_svg_tab(
     let sv = view.read(cx);
     let view_mode = sv.view_mode;
     let bg_mode = sv.bg_mode;
+    let (base_w, base_h) = sv.base_size();
+    let is_fit = sv.viewport.is_fit();
+    let zoom_label = sv.viewport.zoom_label(base_w, base_h);
     let summary = sv.summary();
     let find_open = sv.is_find_open(cx);
 
@@ -310,6 +383,7 @@ pub fn render_svg_tab(
     let v_split = view.clone();
     let v_src = view.clone();
     let v_bg = view.clone();
+    let v_fit = view.clone();
     let v_zout = view.clone();
     let v_z100 = view.clone();
     let v_zin = view.clone();
@@ -423,25 +497,49 @@ pub fn render_svg_tab(
                             })),
                     )
                     .child(
+                        Button::new(SharedString::from(format!("svg-fit-{tab_id}")))
+                            .with_variant(if is_fit {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Ghost
+                            })
+                            .xsmall()
+                            .label("Fit")
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                v_fit.update(cx, |v, cx| {
+                                    v.viewport.reset_fit();
+                                    cx.notify();
+                                });
+                            })),
+                    )
+                    .child(
                         Button::new(SharedString::from(format!("svg-zout-{tab_id}")))
                             .ghost()
                             .xsmall()
                             .icon(IconName::ZoomOut)
+                            .tooltip("Zoom Out (Ctrl+Scroll)")
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 v_zout.update(cx, |v, cx| {
-                                    v.zoom = (v.zoom - 0.2).clamp(0.2, 5.0);
+                                    let (bw, bh) = v.base_size();
+                                    v.viewport.zoom_around_center(bw, bh, 1.0 / 1.25);
                                     cx.notify();
                                 });
                             })),
                     )
                     .child(
                         Button::new(SharedString::from(format!("svg-z100-{tab_id}")))
-                            .ghost()
+                            .with_variant(if !is_fit {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Ghost
+                            })
                             .xsmall()
-                            .label("100%")
+                            .label(zoom_label)
+                            .tooltip("Reset Zoom to 100% (Ctrl+Scroll: Zoom · Scroll: Up/Down · Shift+Scroll: Left/Right)")
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 v_z100.update(cx, |v, cx| {
-                                    v.zoom = 1.0;
+                                    let (bw, bh) = v.base_size();
+                                    v.viewport.reset_100(bw, bh);
                                     cx.notify();
                                 });
                             })),
@@ -451,9 +549,11 @@ pub fn render_svg_tab(
                             .ghost()
                             .xsmall()
                             .icon(IconName::ZoomIn)
+                            .tooltip("Zoom In (Ctrl+Scroll)")
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 v_zin.update(cx, |v, cx| {
-                                    v.zoom = (v.zoom + 0.2).clamp(0.2, 5.0);
+                                    let (bw, bh) = v.base_size();
+                                    v.viewport.zoom_around_center(bw, bh, 1.25);
                                     cx.notify();
                                 });
                             })),

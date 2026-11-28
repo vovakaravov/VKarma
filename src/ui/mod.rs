@@ -6,6 +6,7 @@ pub mod epub_view;
 pub mod find_bar;
 pub mod font_view;
 pub mod fountain_view;
+pub mod hex_view;
 pub mod kanban_view;
 pub mod live_editor;
 pub mod markdown_view;
@@ -30,6 +31,7 @@ use canvas_view::{CanvasView, CanvasViewEvent};
 use epub_view::EpubView;
 use find_bar::EditorFindBar;
 use font_view::FontView;
+use hex_view::HexView;
 use kanban_view::{KanbanView, KanbanViewEvent};
 use mermaid_view::{MermaidView, MermaidViewEvent};
 use sqlite_view::SqliteView;
@@ -77,11 +79,13 @@ use gpui_kit::{
     actions, div, point, prelude::FluentBuilder as _, px,
 };
 use live_editor::{LiveEditorEvent, LiveMarkdownEditor};
-use std::collections::{HashSet, VecDeque};
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -252,6 +256,7 @@ pub fn register_keybindings(cx: &mut App) {
         KeyBinding::new("ctrl-shift-pageup", MoveTabLeft, None),
         KeyBinding::new("ctrl-shift-pagedown", MoveTabRight, None),
         KeyBinding::new("ctrl-b", ToggleSidebar, None),
+        KeyBinding::new("ctrl-alt-b", ToggleSidebar, None),
         KeyBinding::new("ctrl-shift-b", ToggleRightPanel, None),
         KeyBinding::new("ctrl-n", NewNote, None),
         KeyBinding::new("ctrl-o", OpenFileDialog, None),
@@ -283,6 +288,7 @@ pub fn register_keybindings(cx: &mut App) {
             Some(live_editor::LIVE_EDITOR_CONTEXT),
         ),
     ]);
+    live_editor::register_live_editor_keybindings(cx);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -413,6 +419,10 @@ pub enum TabKind {
         active_sheet: u32,
         active_row: i32,
         active_col: i32,
+        anchor_row: i32,
+        anchor_col: i32,
+        is_selecting: bool,
+        col_widths: HashMap<(u32, i32), f32>,
         formula_input: Entity<InputState>,
         row_scroll: UniformListScrollHandle,
         grid_focus: FocusHandle,
@@ -479,9 +489,16 @@ pub enum TabKind {
         view: Entity<FontView>,
         file_size_bytes: u64,
     },
+    Binary {
+        view: Entity<HexView>,
+        file_size_bytes: u64,
+    },
     Image {
-        zoom: f32,
-        fit_to_view: bool,
+        viewport: code_view::ImageViewportState,
+        natural_size: Option<(f32, f32)>,
+        decoded: Option<Arc<Image>>,
+        format_label: &'static str,
+        decode_error: Option<String>,
         file_size_bytes: u64,
     },
     Pdf {
@@ -650,6 +667,7 @@ pub fn file_kind_color(kind: FileKind) -> Hsla {
         FileKind::Archive => hex_color(kd::YELLOW),
         FileKind::Audio => hex_color(kd::ORANGE),
         FileKind::Font => hex_color(kd::GREEN),
+        FileKind::Binary => hex_color(kd::BLUE),
         FileKind::Fountain => hex_color(kd::VIOLET),
         FileKind::Typst => hex_color(kd::AQUA),
         FileKind::Spreadsheet => hex_color(kd::GREEN),
@@ -683,6 +701,7 @@ pub fn tab_badge_and_color(tab: &DocumentTab) -> (&'static str, Hsla) {
         ),
         TabKind::Audio { .. } => ("AUD", hex_color(kd::ORANGE)),
         TabKind::Font { .. } => ("FNT", hex_color(kd::GREEN)),
+        TabKind::Binary { .. } => ("BIN", hex_color(kd::BLUE)),
         TabKind::Fountain { .. } => ("FTN", hex_color(kd::VIOLET)),
         TabKind::Typst { .. } => ("TYP", hex_color(kd::AQUA)),
         TabKind::Spreadsheet { doc, .. } => (doc.format.label(), hex_color(kd::GREEN)),
@@ -1718,6 +1737,9 @@ impl VKarmaApp {
             TabKind::Font { view, .. } => {
                 view.focus_handle(cx).focus(window, cx);
             }
+            TabKind::Binary { view, .. } => {
+                view.focus_handle(cx).focus(window, cx);
+            }
             TabKind::Spreadsheet { grid_focus, .. } => {
                 grid_focus.focus(window, cx);
             }
@@ -2058,6 +2080,10 @@ impl VKarmaApp {
                     active_sheet: 0,
                     active_row: 1,
                     active_col: 1,
+                    anchor_row: 1,
+                    anchor_col: 1,
+                    is_selecting: false,
+                    col_widths: HashMap::new(),
                     formula_input,
                     row_scroll: UniformListScrollHandle::new(),
                     grid_focus: cx.focus_handle(),
@@ -2075,9 +2101,30 @@ impl VKarmaApp {
             }
             FileKind::Image => {
                 let meta = fs::metadata(path)?;
+                let format_label = crate::formats::raster_image::format_label_for_path(path);
+                let (natural_size, decoded, decode_error) =
+                    if crate::formats::raster_image::needs_custom_decode(path) {
+                        match crate::formats::raster_image::decode_raster_to_gpui_image(path) {
+                            Ok(dec) => (Some((dec.width, dec.height)), Some(dec.image), None),
+                            Err(err) => (
+                                crate::formats::raster_image::probe_image_dimensions(path),
+                                None,
+                                Some(err),
+                            ),
+                        }
+                    } else {
+                        (
+                            crate::formats::raster_image::probe_image_dimensions(path),
+                            None,
+                            None,
+                        )
+                    };
                 TabKind::Image {
-                    zoom: 1.0,
-                    fit_to_view: true,
+                    viewport: code_view::ImageViewportState::new_fit(),
+                    natural_size,
+                    decoded,
+                    format_label,
+                    decode_error,
                     file_size_bytes: meta.len(),
                 }
             }
@@ -2265,6 +2312,15 @@ impl VKarmaApp {
                     file_size_bytes: meta.len(),
                 }
             }
+            FileKind::Binary => {
+                let doc = crate::formats::hex::HexDocument::load(path)?;
+                let file_size_bytes = doc.file_size;
+                let view = cx.new(|cx| HexView::new(doc, window, cx));
+                TabKind::Binary {
+                    view,
+                    file_size_bytes,
+                }
+            }
             FileKind::Code(lang) => {
                 let raw = fs::read_to_string(path)?;
                 let editor = cx.new(|cx| {
@@ -2308,32 +2364,47 @@ impl VKarmaApp {
                 }
             }
             FileKind::PlainText => {
-                let raw = fs::read_to_string(path)?;
-                let editor = cx.new(|cx| {
-                    EditorState::new(window, cx)
-                        .searchable(false)
-                        .language("text")
-                        .soft_wrap(true)
-                        .line_number(true)
-                        .default_value(raw)
-                });
-                let find_bar = cx.new(|cx| EditorFindBar::new(editor.clone(), window, cx));
-                let sub = cx.subscribe_in(&editor, window, move |this, _ed, event, window, cx| {
-                    if matches!(event, InputEvent::Change) {
-                        this.on_code_changed(side, tab_id, window, cx);
+                let raw_bytes = fs::read(path)?;
+                let decoded = if raw_bytes.contains(&0) {
+                    None
+                } else {
+                    String::from_utf8(raw_bytes).ok()
+                };
+                if let Some(raw) = decoded {
+                    let editor = cx.new(|cx| {
+                        EditorState::new(window, cx)
+                            .searchable(false)
+                            .language("text")
+                            .soft_wrap(true)
+                            .line_number(true)
+                            .default_value(raw)
+                    });
+                    let find_bar = cx.new(|cx| EditorFindBar::new(editor.clone(), window, cx));
+                    let sub = cx.subscribe_in(&editor, window, move |this, _ed, event, window, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            this.on_code_changed(side, tab_id, window, cx);
+                        }
+                    });
+                    TabKind::Code {
+                        editor,
+                        find_bar,
+                        language: "text",
+                        badge: "TXT",
+                        soft_wrap: true,
+                        data_view: CodeViewMode::Code,
+                        collapsed_paths: HashSet::new(),
+                        tree_filter: None,
+                        _tree_filter_sub: None,
+                        _sub: sub,
                     }
-                });
-                TabKind::Code {
-                    editor,
-                    find_bar,
-                    language: "text",
-                    badge: "TXT",
-                    soft_wrap: true,
-                    data_view: CodeViewMode::Code,
-                    collapsed_paths: HashSet::new(),
-                    tree_filter: None,
-                    _tree_filter_sub: None,
-                    _sub: sub,
+                } else {
+                    let doc = crate::formats::hex::HexDocument::load(path)?;
+                    let file_size_bytes = doc.file_size;
+                    let view = cx.new(|cx| HexView::new(doc, window, cx));
+                    TabKind::Binary {
+                        view,
+                        file_size_bytes,
+                    }
                 }
             }
         };
@@ -2920,7 +2991,8 @@ impl VKarmaApp {
                 | TabKind::Sqlite { .. }
                 | TabKind::Archive { .. }
                 | TabKind::Audio { .. }
-                | TabKind::Font { .. } => Ok(()),
+                | TabKind::Font { .. }
+                | TabKind::Binary { .. } => Ok(()),
             }
         };
 
@@ -3522,6 +3594,8 @@ impl VKarmaApp {
             active_sheet,
             active_row,
             active_col,
+            anchor_row,
+            anchor_col,
             formula_input,
             grid_focus,
             ..
@@ -3535,6 +3609,8 @@ impl VKarmaApp {
             tab.dirty = doc.dirty;
             if move_down {
                 *active_row += 1;
+                *anchor_row = *active_row;
+                *anchor_col = *active_col;
                 let next_raw = doc.raw_input(*active_sheet, *active_row, *active_col);
                 formula_input
                     .clone()
@@ -3555,6 +3631,22 @@ impl VKarmaApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.select_spreadsheet_range(side, tab_id, row, col, row, col, focus_formula, window, cx);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn select_spreadsheet_range(
+        &mut self,
+        side: PaneSide,
+        tab_id: u64,
+        anchor_r: i32,
+        anchor_c: i32,
+        active_r: i32,
+        active_c: i32,
+        focus_formula: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(tab) = self.find_tab_mut(side, tab_id) else {
             return;
         };
@@ -3563,14 +3655,18 @@ impl VKarmaApp {
             active_sheet,
             active_row,
             active_col,
+            anchor_row,
+            anchor_col,
             formula_input,
             row_scroll,
             grid_focus,
             ..
         } = &mut tab.kind
         {
-            *active_row = row.max(1);
-            *active_col = col.max(1);
+            *anchor_row = anchor_r.max(1);
+            *anchor_col = anchor_c.max(1);
+            *active_row = active_r.max(1);
+            *active_col = active_c.max(1);
             let raw = doc.raw_input(*active_sheet, *active_row, *active_col);
             let input_clone = formula_input.clone();
             input_clone.update(cx, |s, cx| s.set_value(raw, window, cx));
@@ -3615,6 +3711,7 @@ impl VKarmaApp {
             SqliteView(Entity<SqliteView>),
             ArchiveView(Entity<ArchiveView>),
             FontView(Entity<FontView>),
+            HexView(Entity<HexView>),
             Spreadsheet,
             Office,
         }
@@ -3702,6 +3799,7 @@ impl VKarmaApp {
             TabKind::Sqlite { view, .. } => FindAction::SqliteView(view.clone()),
             TabKind::Archive { view, .. } => FindAction::ArchiveView(view.clone()),
             TabKind::Font { view, .. } => FindAction::FontView(view.clone()),
+            TabKind::Binary { view, .. } => FindAction::HexView(view.clone()),
             TabKind::Spreadsheet { .. } => FindAction::Spreadsheet,
             TabKind::Office { .. } => FindAction::Office,
             TabKind::Image { .. } | TabKind::Pdf { .. } | TabKind::Audio { .. } => FindAction::None,
@@ -3787,6 +3885,7 @@ impl VKarmaApp {
             FindAction::SqliteView(v) => v.update(cx, |v, cx| v.focus_filter(window, cx)),
             FindAction::ArchiveView(v) => v.update(cx, |v, cx| v.focus_filter(window, cx)),
             FindAction::FontView(v) => v.update(cx, |v, cx| v.focus_filter(window, cx)),
+            FindAction::HexView(v) => v.update(cx, |v, cx| v.focus_search(window, cx)),
             FindAction::Spreadsheet => self.open_spreadsheet_find(side, tab_id, window, cx),
             FindAction::Office => self.open_office_find(side, tab_id, window, cx),
         }
@@ -4248,6 +4347,8 @@ impl VKarmaApp {
             active_sheet,
             active_row,
             active_col,
+            anchor_row,
+            anchor_col,
             formula_input,
             row_scroll,
             find,
@@ -4262,6 +4363,8 @@ impl VKarmaApp {
         *active_sheet = s_ix;
         *active_row = r.max(1);
         *active_col = c.max(1);
+        *anchor_row = *active_row;
+        *anchor_col = *active_col;
         let raw = doc.raw_input(s_ix, *active_row, *active_col);
         let fi = formula_input.clone();
         // Keep find input focused; update formula bar value passively without window focus steal

@@ -312,10 +312,10 @@ fn build_text_runs(
             } else {
                 None
             };
-            let strikethrough = if st.strikethrough || st.checked_task {
+            let strikethrough = if (st.strikethrough || st.checked_task) && !st.syntax_muted {
                 Some(StrikethroughStyle {
-                    thickness: px(1.2),
-                    color: Some(hex_color(kd::FG_MUTED)),
+                    thickness: px(1.5),
+                    color: Some(hex_color(kd::FG_SUBTLE)),
                 })
             } else {
                 None
@@ -1400,8 +1400,12 @@ impl LiveMarkdownEditor {
     fn resolved_fonts(&self, window: &Window, cx: &App) -> (Font, Font) {
         let mut prose = window.text_style().font();
         prose.family = cx.theme().font_family.clone();
+        prose.weight = FontWeight::NORMAL;
+        prose.style = FontStyle::Normal;
         let mut mono = window.text_style().font();
         mono.family = cx.theme().mono_font_family.clone();
+        mono.weight = FontWeight::NORMAL;
+        mono.style = FontStyle::Normal;
         (prose, mono)
     }
 
@@ -2349,6 +2353,17 @@ impl Render for LiveMarkdownEditor {
                             Box::new(cx.listener(|this, _, window, cx| {
                                 this.context_menu_open = false;
                                 this.apply_format(MarkdownFormatAction::Italic, window, cx);
+                            })),
+                        ))
+                        .child(menu_btn(
+                            "ed-ctx-strike",
+                            "S",
+                            false,
+                            false,
+                            false,
+                            Box::new(cx.listener(|this, _, window, cx| {
+                                this.context_menu_open = false;
+                                this.apply_format(MarkdownFormatAction::Strikethrough, window, cx);
                             })),
                         ));
                 }

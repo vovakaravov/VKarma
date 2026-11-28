@@ -1,6 +1,6 @@
 use gpui_kit::component::highlighter::{GrammarConfig, HighlightTheme, LanguageRegistry};
-use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, Hsla, px, rgb, rgba};
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
+use gpui_kit::{App, FontWeight, Hsla, font, px, rgb, rgba};
 use std::sync::Arc;
 
 /// Kanagawa Dragon base with a subtle Obsidian-violet veil (`oniViolet` #957fb8 accent).
@@ -212,6 +212,39 @@ pub fn register_custom_languages() {
     LanguageRegistry::singleton().register("typst", &config);
 }
 
+/// Checks whether the text system resolves `FontWeight::BOLD` to a different
+/// face ID than `FontWeight::NORMAL` for `family`. Variable-only fonts without
+/// static bold faces (for example, `Adwaita Sans` under `CosmicTextSystem`)
+/// return the same `FontId` for both weights, causing `**bold**` to look regular.
+fn family_supports_bold(cx: &App, family: &str) -> bool {
+    let ts = cx.text_system();
+    let mut regular = font(family.to_string());
+    regular.weight = FontWeight::NORMAL;
+    let mut bold = regular.clone();
+    bold.weight = FontWeight::BOLD;
+    ts.resolve_font(&regular) != ts.resolve_font(&bold)
+}
+
+fn pick_bold_capable_font(
+    current: &str,
+    current_installed: bool,
+    current_supports_bold: bool,
+    installed_fonts: &[String],
+    preferred: &[&str],
+    mut supports_bold: impl FnMut(&str) -> bool,
+) -> Option<String> {
+    if current != ".SystemUIFont" && current_installed && current_supports_bold {
+        return None;
+    }
+    let is_installed = |cand: &str| installed_fonts.iter().any(|name| name == cand);
+    preferred
+        .iter()
+        .copied()
+        .find(|cand| is_installed(cand) && supports_bold(cand))
+        .or_else(|| preferred.iter().copied().find(|cand| is_installed(cand)))
+        .map(str::to_string)
+}
+
 /// Applies the Amethyst Obsidian dark theme globally to GPUI Component.
 pub fn apply_kanagawa_dragon_theme(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
@@ -221,12 +254,60 @@ pub fn apply_kanagawa_dragon_theme(cx: &mut App) {
             .expect("VKarma highlight JSON must parse"),
     );
 
+    let installed_fonts = cx.text_system().all_font_names();
+    let cur_ui = cx.theme().font_family.clone();
+    let cur_ui_installed = installed_fonts.iter().any(|name| name == cur_ui.as_str());
+    let cur_ui_bold = cur_ui != ".SystemUIFont"
+        && cur_ui_installed
+        && family_supports_bold(cx, cur_ui.as_str());
+    let preferred_ui_font = pick_bold_capable_font(
+        cur_ui.as_str(),
+        cur_ui_installed,
+        cur_ui_bold,
+        &installed_fonts,
+        &[
+            "Noto Sans",
+            "Liberation Sans",
+            "DejaVu Sans",
+            "Cantarell",
+            "Ubuntu",
+            "Inter",
+        ],
+        |cand| family_supports_bold(cx, cand),
+    );
+
+    let cur_mono = cx.theme().mono_font_family.clone();
+    let cur_mono_installed = installed_fonts.iter().any(|name| name == cur_mono.as_str());
+    let cur_mono_bold = cur_mono != ".SystemUIFont"
+        && cur_mono_installed
+        && family_supports_bold(cx, cur_mono.as_str());
+    let preferred_mono_font = pick_bold_capable_font(
+        cur_mono.as_str(),
+        cur_mono_installed,
+        cur_mono_bold,
+        &installed_fonts,
+        &[
+            "JetBrains Mono",
+            "Noto Sans Mono",
+            "DejaVu Sans Mono",
+            "Liberation Mono",
+            "Adwaita Mono",
+        ],
+        |cand| family_supports_bold(cx, cand),
+    );
+
     Theme::update(cx, |theme| {
         theme.radius = px(6.);
         theme.radius_lg = px(8.);
         theme.font_size = px(13.5);
         theme.mono_font_size = px(13.);
         theme.highlight_theme = highlight_theme.clone();
+        if let Some(fam) = preferred_ui_font.as_ref() {
+            theme.font_family = fam.clone().into();
+        }
+        if let Some(fam) = preferred_mono_font.as_ref() {
+            theme.mono_font_family = fam.clone().into();
+        }
 
         let c = &mut theme.colors;
         c.background = hex_color(kd::BG_MAIN);
@@ -382,5 +463,37 @@ mod tests {
             "Typst highlight query failed: {:?}",
             query.err()
         );
+    }
+
+    #[test]
+    fn replaces_installed_font_when_bold_is_unsupported() {
+        let installed = vec![
+            "Adwaita Sans".to_string(),
+            "Noto Sans".to_string(),
+            "DejaVu Sans".to_string(),
+        ];
+        let picked = pick_bold_capable_font(
+            "Adwaita Sans",
+            true,
+            false,
+            &installed,
+            &["Noto Sans", "DejaVu Sans"],
+            |cand| cand == "Noto Sans" || cand == "DejaVu Sans",
+        );
+        assert_eq!(picked.as_deref(), Some("Noto Sans"));
+    }
+
+    #[test]
+    fn keeps_current_font_when_installed_and_bold_supported() {
+        let installed = vec!["Noto Sans".to_string(), "DejaVu Sans".to_string()];
+        let picked = pick_bold_capable_font(
+            "Noto Sans",
+            true,
+            true,
+            &installed,
+            &["Noto Sans", "DejaVu Sans"],
+            |_| true,
+        );
+        assert_eq!(picked, None);
     }
 }

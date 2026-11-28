@@ -175,6 +175,29 @@ pub fn render_markdown_tab(
                             })),
                     )
                 })
+                .when(view_mode != MdViewMode::Reading, |this| {
+                    this.child(
+                        Button::new(SharedString::from(format!("md-source-toggle-{tab_id}")))
+                            .with_variant(if source_mode {
+                                ButtonVariant::Primary
+                            } else {
+                                ButtonVariant::Ghost
+                            })
+                            .xsmall()
+                            .icon(IconName::Code)
+                            .label("Source")
+                            .tooltip("Toggle Raw Source Mode vs Live Preview (Ctrl+M)")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.active_pane = side;
+                                if let Some(p) = this.pane_mut(side)
+                                    && let Some(pos) = p.tabs.iter().position(|t| t.id == tab_id)
+                                {
+                                    p.active_tab = pos;
+                                }
+                                this.toggle_md_source_mode(window, cx);
+                            })),
+                    )
+                })
                 .child(
                     h_flex()
                         .p_0p5()
@@ -214,29 +237,6 @@ pub fn render_markdown_tab(
                             cx,
                         )),
                 )
-                .when(view_mode != MdViewMode::Reading, |this| {
-                    this.child(
-                        Button::new(SharedString::from(format!("md-source-toggle-{tab_id}")))
-                            .with_variant(if source_mode {
-                                ButtonVariant::Primary
-                            } else {
-                                ButtonVariant::Ghost
-                            })
-                            .xsmall()
-                            .icon(IconName::Code)
-                            .label("Source")
-                            .tooltip("Toggle Raw Source Mode vs Live Preview (Ctrl+M)")
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.active_pane = side;
-                                if let Some(p) = this.pane_mut(side)
-                                    && let Some(pos) = p.tabs.iter().position(|t| t.id == tab_id)
-                                {
-                                    p.active_tab = pos;
-                                }
-                                this.toggle_md_source_mode(window, cx);
-                            })),
-                    )
-                })
                 .child(
                     Button::new(SharedString::from(format!("md-find-{tab_id}")))
                         .with_variant(if find_btn_active {

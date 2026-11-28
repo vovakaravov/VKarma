@@ -10,6 +10,7 @@ pub enum MarkdownFormatAction {
     Heading,
     Bold,
     Italic,
+    Strikethrough,
     Checkbox,
     Bullet,
     Quote,
@@ -2656,6 +2657,10 @@ impl LiveDocBuffer {
                 self.toggle_wrap("*");
                 true
             }
+            MarkdownFormatAction::Strikethrough => {
+                self.toggle_wrap("~~");
+                true
+            }
             MarkdownFormatAction::Code => {
                 self.toggle_wrap("`");
                 true
@@ -4194,6 +4199,28 @@ mod tests {
         buf.toggle_wrap("==");
         assert_eq!(buf.text, "Alpha beta gamma");
         assert_eq!(buf.selection_range(), 6..10);
+    }
+
+    #[test]
+    fn inline_projection_and_format_actions_cover_bold_italic_strike() {
+        let mut buf = LiveDocBuffer::new("Alpha beta gamma".to_string(), false);
+        buf.set_selection(6, 10);
+        assert!(buf.apply_mobile_format(MarkdownFormatAction::Strikethrough));
+        assert_eq!(buf.text, "Alpha ~~beta~~ gamma");
+        assert!(buf.apply_mobile_format(MarkdownFormatAction::Bold));
+        assert_eq!(buf.text, "Alpha ~~**beta**~~ gamma");
+
+        let proj = project_line(
+            "**bold** *italic* ***both*** ~~strike~~ **~~boldstrike~~**",
+            &LineBlockContext::Paragraph,
+            None,
+        );
+        assert_eq!(proj.display_text, "bold italic both strike boldstrike");
+        assert!(proj.spans.iter().any(|s| s.style.bold && !s.style.italic));
+        assert!(proj.spans.iter().any(|s| s.style.italic && !s.style.bold));
+        assert!(proj.spans.iter().any(|s| s.style.bold && s.style.italic));
+        assert!(proj.spans.iter().any(|s| s.style.strikethrough && !s.style.bold));
+        assert!(proj.spans.iter().any(|s| s.style.strikethrough && s.style.bold));
     }
 
     #[test]
