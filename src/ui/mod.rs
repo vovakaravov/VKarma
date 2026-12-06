@@ -15,6 +15,7 @@ pub mod modals;
 pub mod office_view;
 pub mod pane;
 pub mod pdf_view;
+pub mod pptx_view;
 pub mod right_panel;
 pub mod sidebar;
 pub mod spreadsheet_view;
@@ -34,6 +35,7 @@ use font_view::FontView;
 use hex_view::HexView;
 use kanban_view::{KanbanView, KanbanViewEvent};
 use mermaid_view::{MermaidView, MermaidViewEvent};
+use pptx_view::PptxView;
 use sqlite_view::SqliteView;
 use subtitle_view::{SubtitleView, SubtitleViewEvent};
 use svg_view::{SvgView, SvgViewEvent};
@@ -469,6 +471,10 @@ pub enum TabKind {
         scroll_handle: ScrollHandle,
         find: OfficeFindState,
     },
+    Presentation {
+        view: Entity<PptxView>,
+        file_size_bytes: u64,
+    },
     Epub {
         view: Entity<EpubView>,
         file_size_bytes: u64,
@@ -662,6 +668,7 @@ pub fn file_kind_color(kind: FileKind) -> Hsla {
         FileKind::Svg => hex_color(kd::PINK),
         FileKind::Mermaid => hex_color(kd::AQUA),
         FileKind::Office => hex_color(kd::GREEN),
+        FileKind::Presentation => hex_color(kd::ORANGE),
         FileKind::Epub => hex_color(kd::VIOLET),
         FileKind::Sqlite => hex_color(kd::AQUA),
         FileKind::Archive => hex_color(kd::YELLOW),
@@ -693,6 +700,17 @@ pub fn tab_badge_and_color(tab: &DocumentTab) -> (&'static str, Hsla) {
         TabKind::Svg { .. } => ("SVG", hex_color(kd::PINK)),
         TabKind::Mermaid { .. } => ("MMD", hex_color(kd::AQUA)),
         TabKind::Office { doc, .. } => (doc.format.label(), hex_color(kd::GREEN)),
+        TabKind::Presentation { .. } => {
+            let is_odp = tab
+                .path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("odp"));
+            (
+                if is_odp { "ODP" } else { "PPTX" },
+                hex_color(kd::ORANGE),
+            )
+        }
         TabKind::Epub { .. } => ("EPUB", hex_color(kd::VIOLET)),
         TabKind::Sqlite { .. } => ("DB", hex_color(kd::AQUA)),
         TabKind::Archive { .. } => (
@@ -1722,6 +1740,9 @@ impl VKarmaApp {
             TabKind::Mermaid { view, .. } => {
                 view.focus_handle(cx).focus(window, cx);
             }
+            TabKind::Presentation { view, .. } => {
+                view.focus_handle(cx).focus(window, cx);
+            }
             TabKind::Epub { view, .. } => {
                 view.focus_handle(cx).focus(window, cx);
             }
@@ -2265,6 +2286,15 @@ impl VKarmaApp {
                         matches: Vec::new(),
                         active: 0,
                     },
+                }
+            }
+            FileKind::Presentation => {
+                let meta = fs::metadata(path)?;
+                let deck = crate::formats::pptx::PresentationDeck::load(path)?;
+                let view = cx.new(|cx| PptxView::new(path.to_path_buf(), deck, window, cx));
+                TabKind::Presentation {
+                    view,
+                    file_size_bytes: meta.len(),
                 }
             }
             FileKind::Epub => {
@@ -2987,6 +3017,7 @@ impl VKarmaApp {
                 TabKind::Image { .. }
                 | TabKind::Pdf { .. }
                 | TabKind::Office { .. }
+                | TabKind::Presentation { .. }
                 | TabKind::Epub { .. }
                 | TabKind::Sqlite { .. }
                 | TabKind::Archive { .. }
@@ -3415,9 +3446,12 @@ impl VKarmaApp {
             return;
         }
 
-        if url_str.starts_with("http://") || url_str.starts_with("https://") {
+        if url_str.starts_with("http://")
+            || url_str.starts_with("https://")
+            || url_str.starts_with("mailto:")
+        {
             let _ = Command::new("xdg-open").arg(url_str).spawn();
-        } else if !url_str.starts_with("mailto:") && !url_str.starts_with('#') {
+        } else if !url_str.starts_with('#') {
             let current_file = self
                 .find_tab(side, tab_id)
                 .map(|t| t.path.clone())
@@ -3707,6 +3741,7 @@ impl VKarmaApp {
             KanbanView(Entity<KanbanView>),
             CanvasView(Entity<CanvasView>),
             SubtitleView(Entity<SubtitleView>),
+            PptxView(Entity<PptxView>),
             EpubView(Entity<EpubView>),
             SqliteView(Entity<SqliteView>),
             ArchiveView(Entity<ArchiveView>),
@@ -3795,6 +3830,7 @@ impl VKarmaApp {
             TabKind::Kanban { view, .. } => FindAction::KanbanView(view.clone()),
             TabKind::Canvas { view, .. } => FindAction::CanvasView(view.clone()),
             TabKind::Subtitle { view, .. } => FindAction::SubtitleView(view.clone()),
+            TabKind::Presentation { view, .. } => FindAction::PptxView(view.clone()),
             TabKind::Epub { view, .. } => FindAction::EpubView(view.clone()),
             TabKind::Sqlite { view, .. } => FindAction::SqliteView(view.clone()),
             TabKind::Archive { view, .. } => FindAction::ArchiveView(view.clone()),
@@ -3881,6 +3917,7 @@ impl VKarmaApp {
             FindAction::KanbanView(v) => v.update(cx, |v, cx| v.open_find(replace, window, cx)),
             FindAction::CanvasView(v) => v.update(cx, |v, cx| v.open_find(replace, window, cx)),
             FindAction::SubtitleView(v) => v.update(cx, |v, cx| v.open_find(replace, window, cx)),
+            FindAction::PptxView(v) => v.update(cx, |v, cx| v.open_find(window, cx)),
             FindAction::EpubView(v) => v.update(cx, |v, cx| v.open_find(window, cx)),
             FindAction::SqliteView(v) => v.update(cx, |v, cx| v.focus_filter(window, cx)),
             FindAction::ArchiveView(v) => v.update(cx, |v, cx| v.focus_filter(window, cx)),
@@ -3954,6 +3991,10 @@ impl VKarmaApp {
             }
             TabKind::Office { find, .. } if find.open => {
                 self.close_office_find(side, tab_id, Some(window), cx);
+                true
+            }
+            TabKind::Presentation { view, .. } if view.read(cx).is_find_open() => {
+                view.clone().update(cx, |v, cx| v.close_find(Some(window), cx));
                 true
             }
             TabKind::Epub { view, .. } if view.read(cx).is_find_open() => {
@@ -4765,6 +4806,11 @@ impl VKarmaApp {
                     state.set_cursor_position(pos, window, cx);
                 });
             }
+            TabKind::Presentation { view, .. } => {
+                view.clone().update(cx, |v, cx| {
+                    v.go_to_slide(line_0based, cx);
+                });
+            }
             TabKind::Epub { view, .. } => {
                 view.clone().update(cx, |v, cx| {
                     v.go_to_chapter(line_0based, cx);
@@ -4932,6 +4978,8 @@ impl VKarmaApp {
                     view.update(cx, |v, _| v.relocate_archive(updated));
                 } else if let TabKind::Audio { view, .. } = &tab.kind {
                     view.update(cx, |v, _| v.relocate_audio(updated));
+                } else if let TabKind::Presentation { view, .. } = &tab.kind {
+                    view.update(cx, |v, _| v.relocate_deck(updated));
                 } else if let TabKind::Epub { view, .. } = &tab.kind {
                     view.update(cx, |v, _| v.relocate_book(updated));
                 }

@@ -158,6 +158,19 @@ pub fn render_status_bar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl I
                     *file_size_bytes as f64 / 1024.0
                 )
             }
+            TabKind::Presentation {
+                view,
+                file_size_bytes,
+            } => {
+                let pv = view.read(cx);
+                format!(
+                    "{} · {} · {} · {:.0} KB",
+                    tab.rel_path,
+                    pv.deck.format.label(),
+                    pv.summary(),
+                    *file_size_bytes as f64 / 1024.0
+                )
+            }
             TabKind::Epub {
                 view,
                 file_size_bytes,

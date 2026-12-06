@@ -18,6 +18,7 @@ pub enum FileKind {
     Svg,
     Mermaid,
     Office,
+    Presentation,
     Epub,
     Pdf,
     Sqlite,
@@ -36,6 +37,7 @@ impl FileKind {
             Self::Image
                 | Self::Pdf
                 | Self::Office
+                | Self::Presentation
                 | Self::Epub
                 | Self::Sqlite
                 | Self::Archive
@@ -59,6 +61,7 @@ impl FileKind {
             Self::Svg => "SVG",
             Self::Mermaid => "MMD",
             Self::Office => "DOC",
+            Self::Presentation => "PPT",
             Self::Epub => "EPUB",
             Self::Pdf => "PDF",
             Self::Sqlite => "DB",
@@ -138,6 +141,7 @@ pub fn detect_file_kind(path: &Path) -> FileKind {
         "svg" => FileKind::Svg,
         "mmd" | "mermaid" => FileKind::Mermaid,
         "docx" | "odt" => FileKind::Office,
+        "pptx" | "odp" => FileKind::Presentation,
         "epub" => FileKind::Epub,
         "pdf" => FileKind::Pdf,
         "sqlite" | "sqlite3" | "db" => FileKind::Sqlite,
@@ -950,6 +954,8 @@ pub fn search_content(
                         "PDF document".to_string()
                     } else if matches!(kind, FileKind::Office) {
                         "Office document".to_string()
+                    } else if matches!(kind, FileKind::Presentation) {
+                        "Presentation".to_string()
                     } else if matches!(kind, FileKind::Epub) {
                         "EPUB eBook".to_string()
                     } else if matches!(kind, FileKind::Sqlite) {

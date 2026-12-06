@@ -1337,6 +1337,56 @@ fn emit_inline(
             }
         }
 
+        // 3.5. CommonMark autolink: <https://...>, <http://...>, <mailto:...>, <ftp://...>
+        if bytes[0] == b'<'
+            && let Some((tok_len, url_str)) = parse_autolink_url(rem)
+        {
+            let tok_end = i + tok_len;
+            let touched = range_touched(cursor, i, tok_end);
+            let url_len = tok_len - 2;
+            let link_style = InlineStyle { link: true, ..base };
+            let target = LinkTarget::Url(url_str.to_string());
+
+            if touched {
+                let disp_start = b.display_text.len();
+                b.push_verbatim(
+                    1,
+                    InlineStyle {
+                        syntax_muted: true,
+                        ..base
+                    },
+                );
+                b.push_verbatim(url_len, link_style);
+                b.push_verbatim(
+                    1,
+                    InlineStyle {
+                        syntax_muted: true,
+                        ..base
+                    },
+                );
+                let disp_end = b.display_text.len();
+                b.links.push(ProjectedLink {
+                    disp_range: disp_start..disp_end,
+                    raw_range: i..tok_end,
+                    target,
+                    concealed: false,
+                });
+            } else {
+                b.push_hidden(1);
+                let disp_start = b.display_text.len();
+                b.push_verbatim(url_len, link_style);
+                let disp_end = b.display_text.len();
+                b.push_hidden(1);
+                b.links.push(ProjectedLink {
+                    disp_range: disp_start..disp_end,
+                    raw_range: i..tok_end,
+                    target,
+                    concealed: true,
+                });
+            }
+            continue;
+        }
+
         // 4. ***Bold+Italic***
         if rem.starts_with("***")
             && let Some(inner_len) = find_delim_close(rem, "***", false)
@@ -1491,7 +1541,7 @@ fn emit_inline(
             let b0 = raw.as_bytes()[i + step];
             if matches!(
                 b0,
-                b'\\' | b'`' | b'[' | b'*' | b'_' | b'~' | b'=' | b'-'
+                b'\\' | b'`' | b'[' | b'<' | b'*' | b'_' | b'~' | b'=' | b'-'
             ) {
                 break;
             }
@@ -1556,6 +1606,375 @@ fn find_closing_paren(s: &str) -> Option<usize> {
         }
     }
     None
+}
+
+fn valid_url_host(host_and_rest: &str) -> bool {
+    let host = host_and_rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("");
+    if host.is_empty() {
+        return false;
+    }
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    let Some((left, right)) = host.rsplit_once('.') else {
+        return false;
+    };
+    !left.is_empty() && right.len() >= 2 && right.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn parse_autolink_url(rem: &str) -> Option<(usize, &str)> {
+    let after = rem.strip_prefix('<')?;
+    let mut close_rel = None;
+    for (idx, ch) in after.char_indices() {
+        if ch == '>' {
+            close_rel = Some(idx);
+            break;
+        }
+        if ch == '<' || ch == '\n' || ch.is_whitespace() {
+            return None;
+        }
+    }
+    let close = close_rel?;
+    let inner = &after[..close];
+    let lower = inner.to_ascii_lowercase();
+    let valid = if let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+        .or_else(|| lower.strip_prefix("ftp://"))
+    {
+        valid_url_host(rest)
+    } else if let Some(rest) = lower.strip_prefix("mailto:") {
+        let Some((user, dom)) = rest.split_once('@') else {
+            return None;
+        };
+        !user.is_empty() && dom.contains('.') && !dom.ends_with('.')
+    } else {
+        false
+    };
+    if valid {
+        Some((1 + close + 1, inner))
+    } else {
+        None
+    }
+}
+
+fn trim_url_trailing_punct(mut s: &str) -> &str {
+    loop {
+        let before = s;
+        for dbl in ["~~", "**", "==", "__"] {
+            if let Some(stripped) = s.strip_suffix(dbl) {
+                s = stripped;
+            }
+        }
+        s = s.trim_end_matches(['.', ',', ';', ':', '!', '?']);
+        if let Some(last) = s.chars().next_back()
+            && matches!(last, ')' | ']' | '}')
+        {
+            let (open, close) = match last {
+                ')' => ('(', ')'),
+                ']' => ('[', ']'),
+                _ => ('{', '}'),
+            };
+            let opens = s.chars().filter(|&c| c == open).count();
+            let closes = s.chars().filter(|&c| c == close).count();
+            if closes > opens {
+                s = &s[..s.len() - last.len_utf8()];
+            }
+        }
+        if s == before {
+            break;
+        }
+    }
+    s
+}
+
+/// Parses a bare URL (`https://...`, `http://...`, or `www....`) at the start of `slice`,
+/// returning its byte length with trailing prose punctuation and unbalanced brackets stripped.
+pub fn parse_bare_url_at(slice: &str) -> Option<usize> {
+    let lower_head: String = slice.chars().take(8).collect::<String>().to_ascii_lowercase();
+    let is_http = lower_head.starts_with("https://") || lower_head.starts_with("http://");
+    let is_www = !is_http && lower_head.starts_with("www.");
+    if !is_http && !is_www {
+        return None;
+    }
+
+    let raw_end = slice
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '`' | '|'))
+        .unwrap_or(slice.len());
+    let candidate = trim_url_trailing_punct(&slice[..raw_end]);
+    if candidate.is_empty() {
+        return None;
+    }
+
+    let valid = if is_http {
+        let scheme_len = if lower_head.starts_with("https://") {
+            8
+        } else {
+            7
+        };
+        candidate.len() > scheme_len && valid_url_host(&candidate[scheme_len..])
+    } else {
+        let after_www = &candidate[4..];
+        let host = after_www.split(['/', '?', '#']).next().unwrap_or("");
+        host.contains('.') && valid_url_host(after_www)
+    };
+
+    valid.then_some(candidate.len())
+}
+
+pub fn format_autolink(raw_url: &str) -> String {
+    let lower_head: String = raw_url
+        .chars()
+        .take(8)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if lower_head.starts_with("http://") || lower_head.starts_with("https://") {
+        format!("<{raw_url}>")
+    } else {
+        format!("[{raw_url}](https://{raw_url})")
+    }
+}
+
+fn parse_html_tag_for_skip(slice: &str) -> Option<usize> {
+    if slice.starts_with("<!--") {
+        return slice.find("-->").map(|i| i + 3);
+    }
+    let after = slice.strip_prefix('<')?;
+    let mut name_chars = after.char_indices();
+    let (_, first) = name_chars.next()?;
+    let after_slash = if first == '/' {
+        let (_, next_c) = name_chars.next()?;
+        if !next_c.is_ascii_alphabetic() {
+            return None;
+        }
+        true
+    } else if first.is_ascii_alphabetic() {
+        false
+    } else {
+        return None;
+    };
+    let mut name_end = if after_slash { 2 } else { 1 };
+    for (idx, c) in name_chars {
+        if c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_') {
+            name_end = idx + c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    let next_ch = after[name_end..].chars().next()?;
+    if !(next_ch.is_whitespace() || next_ch == '>' || next_ch == '/') {
+        return None;
+    }
+    let close = after.find(|c| c == '>' || c == '\n')?;
+    (after.as_bytes()[close] == b'>').then_some(1 + close + 1)
+}
+
+fn find_inline_link_label_end(after_open_bracket: &str) -> Option<usize> {
+    let bytes = after_open_bracket.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' && i + 1 < bytes.len() && bytes[i + 1].is_ascii_punctuation() {
+            i += 2;
+            continue;
+        }
+        if b == b'`' {
+            let rem = &after_open_bracket[i..];
+            let tick_len = rem.bytes().take_while(|&c| c == b'`').count();
+            let delim = &rem[..tick_len];
+            if let Some(close_rel) = rem[tick_len..].find(delim) {
+                i += tick_len + close_rel + tick_len;
+                continue;
+            }
+            i += tick_len;
+            continue;
+        }
+        if b == b'[' {
+            depth += 1;
+        } else if b == b']' {
+            if depth == 0 {
+                return after_open_bracket[i + 1..].starts_with('(').then_some(i);
+            }
+            depth -= 1;
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Finds bare `http://`, `https://`, and `www.` URL spans inside a Markdown line or paragraph
+/// while skipping inline code spans, existing `<autolinks>`, `[text](url)` links/images,
+/// `[[wikilinks]]`, and HTML tags.
+pub fn find_bare_urls_in_line(line: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        let rem = &line[i..];
+
+        // 1. Escaped ASCII punctuation
+        if bytes[i] == b'\\' && i + 1 < bytes.len() && bytes[i + 1].is_ascii_punctuation() {
+            i += 2;
+            continue;
+        }
+
+        // 2. Inline code span
+        if bytes[i] == b'`' {
+            let tick_len = rem.bytes().take_while(|&b| b == b'`').count();
+            let delim = &rem[..tick_len];
+            if let Some(close_rel) = rem[tick_len..].find(delim) {
+                i += tick_len + close_rel + tick_len;
+            } else {
+                i += tick_len;
+            }
+            continue;
+        }
+
+        // 3. Existing autolink <...> or HTML/JSX tag
+        if bytes[i] == b'<' {
+            if let Some((tok_len, _)) = parse_autolink_url(rem) {
+                i += tok_len;
+                continue;
+            }
+            if let Some(tag_len) = parse_html_tag_for_skip(rem) {
+                i += tag_len;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+
+        // 4. Wikilink embed ![[...]] or standard image ![alt](url)
+        if rem.starts_with("![[")
+            && let Some(close_rel) = rem[3..].find("]]")
+        {
+            i += 3 + close_rel + 2;
+            continue;
+        }
+        if rem.starts_with("![")
+            && !rem.starts_with("![[")
+            && let Some(mid_rel) = find_inline_link_label_end(&rem[2..])
+            && let Some(url_len) = find_closing_paren(&rem[2 + mid_rel + 2..])
+        {
+            i += 2 + mid_rel + 2 + url_len + 1;
+            continue;
+        }
+
+        // 5. Wikilink [[...]] or inline Markdown link [label](url)
+        if rem.starts_with("[[")
+            && let Some(close_rel) = rem[2..].find("]]")
+        {
+            i += 2 + close_rel + 2;
+            continue;
+        }
+        if bytes[i] == b'['
+            && !rem.starts_with("[[")
+            && let Some(mid_rel) = find_inline_link_label_end(&rem[1..])
+            && let Some(url_len) = find_closing_paren(&rem[1 + mid_rel + 2..])
+        {
+            i += 1 + mid_rel + 2 + url_len + 1;
+            continue;
+        }
+
+        // 6. Bare URL check at token boundary
+        if matches!(bytes[i], b'h' | b'H' | b'w' | b'W') {
+            let boundary_ok = line[..i]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric() && !matches!(c, '/' | ':' | '.' | '_'));
+            if boundary_ok && let Some(url_len) = parse_bare_url_at(rem) {
+                out.push(i..i + url_len);
+                i += url_len;
+                continue;
+            }
+        }
+
+        let ch_len = rem.chars().next().map_or(1, char::len_utf8);
+        i += ch_len;
+    }
+
+    out
+}
+
+pub fn line_allows_autolink(ctx: &LineBlockContext) -> bool {
+    !matches!(
+        ctx,
+        LineBlockContext::Frontmatter { .. }
+            | LineBlockContext::CodeFence { .. }
+            | LineBlockContext::MdxBlock { .. }
+            | LineBlockContext::ImageEmbed { .. }
+            | LineBlockContext::Table { is_delim: true, .. }
+    )
+}
+
+/// Retroactively wraps bare URLs in a Markdown/MDX document while preserving formatting, code spans,
+/// code blocks, frontmatter, tables, existing (including multi-line) links, and exact line endings.
+pub fn linkify_markdown_document(raw: &str, is_mdx: bool) -> (String, usize) {
+    let doc_lines = classify_document_lines(raw, is_mdx);
+    let mut out = String::with_capacity(raw.len());
+    let mut converted = 0usize;
+    let mut prev_end = 0usize;
+    let mut idx = 0usize;
+
+    while idx < doc_lines.len() {
+        let dl = &doc_lines[idx];
+        if dl.byte_start > prev_end {
+            out.push_str(&raw[prev_end..dl.byte_start]);
+        }
+        if line_allows_autolink(&dl.ctx) && !raw[dl.byte_start..dl.byte_end].trim().is_empty() {
+            let chunk_start = dl.byte_start;
+            let mut chunk_end = dl.byte_end;
+            let mut end_idx = idx + 1;
+            while end_idx < doc_lines.len() {
+                let next = &doc_lines[end_idx];
+                if line_allows_autolink(&next.ctx)
+                    && !raw[next.byte_start..next.byte_end].trim().is_empty()
+                {
+                    chunk_end = next.byte_end;
+                    end_idx += 1;
+                } else {
+                    break;
+                }
+            }
+            let chunk = &raw[chunk_start..chunk_end];
+            let urls = find_bare_urls_in_line(chunk);
+            if urls.is_empty() {
+                out.push_str(chunk);
+            } else {
+                let mut pos = 0usize;
+                for u in urls {
+                    if u.start > pos {
+                        out.push_str(&chunk[pos..u.start]);
+                    }
+                    out.push_str(&format_autolink(&chunk[u.clone()]));
+                    converted += 1;
+                    pos = u.end;
+                }
+                if pos < chunk.len() {
+                    out.push_str(&chunk[pos..]);
+                }
+            }
+            prev_end = chunk_end;
+            idx = end_idx;
+        } else {
+            out.push_str(&raw[dl.byte_start..dl.byte_end]);
+            prev_end = dl.byte_end;
+            idx += 1;
+        }
+    }
+
+    if prev_end < raw.len() {
+        out.push_str(&raw[prev_end..]);
+    }
+    (out, converted)
 }
 
 fn left_word_ok(raw: &str, idx: usize) -> bool {
@@ -2201,6 +2620,48 @@ impl LiveDocBuffer {
         true
     }
 
+    fn try_autolink_before_cursor(&mut self, trailing: &str) -> bool {
+        if self.has_selection() {
+            return false;
+        }
+        let li = self.line_index_for_byte(self.head);
+        let Some(dl) = self.lines.get(li).cloned() else {
+            return false;
+        };
+        if !line_allows_autolink(&dl.ctx) {
+            return false;
+        }
+        let raw_line = &self.text[dl.byte_start..dl.byte_end];
+        let local_pos = self.head.saturating_sub(dl.byte_start).min(raw_line.len());
+        if local_pos == 0 {
+            return false;
+        }
+        let after = &raw_line[local_pos..];
+        if after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'))
+        {
+            return false;
+        }
+        let urls = find_bare_urls_in_line(raw_line);
+        let Some(last) = urls.into_iter().rfind(|u| u.end <= local_pos) else {
+            return false;
+        };
+        let punct = &raw_line[last.end..local_pos];
+        if !punct
+            .chars()
+            .all(|c| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '~' | '*'))
+        {
+            return false;
+        }
+        let linked = format_autolink(&raw_line[last.clone()]);
+        let replacement = format!("{linked}{punct}{trailing}");
+        let start = dl.byte_start + last.start;
+        self.replace_range(start..self.head, &replacement, EditKind::Atomic);
+        true
+    }
+
     pub fn insert_text(&mut self, s: &str) {
         if self.has_selection() {
             let wrap = match s {
@@ -2225,6 +2686,55 @@ impl LiveDocBuffer {
                 self.head = inner_end;
                 return;
             }
+
+            // Smart Paste URL over selected label text -> `[label](url)`
+            let trimmed = s.trim();
+            if trimmed.len() > 4
+                && !s.contains('\n')
+                && parse_bare_url_at(trimmed) == Some(trimmed.len())
+            {
+                let sel = self.selection_range();
+                let li = self.line_index_for_byte(sel.start);
+                let line_ok = self
+                    .lines
+                    .get(li)
+                    .is_some_and(|dl| line_allows_autolink(&dl.ctx));
+                let sel_txt = &self.text[sel.clone()];
+                let sel_lower: String = sel_txt
+                    .trim_start()
+                    .chars()
+                    .take(8)
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                let sel_is_url = sel_lower.starts_with("http://")
+                    || sel_lower.starts_with("https://")
+                    || sel_lower.starts_with("www.");
+                if line_ok
+                    && !sel_txt.trim().is_empty()
+                    && !sel_txt.contains('\n')
+                    && !sel_txt.contains('[')
+                    && !sel_txt.contains(']')
+                    && !sel_txt.contains('`')
+                    && !sel_is_url
+                {
+                    let lower_url: String = trimmed
+                        .chars()
+                        .take(8)
+                        .collect::<String>()
+                        .to_ascii_lowercase();
+                    let href = if lower_url.starts_with("http://") || lower_url.starts_with("https://")
+                    {
+                        trimmed.to_string()
+                    } else {
+                        format!("https://{trimmed}")
+                    };
+                    let wrapped = format!("[{sel_txt}]({href})");
+                    self.replace_range(sel, &wrapped, EditKind::Atomic);
+                    return;
+                }
+            }
+        } else if s == " " && self.try_autolink_before_cursor(" ") {
+            return;
         }
         let kind = if s.chars().count() == 1 && !s.contains('\n') {
             EditKind::InsertChar
@@ -2241,6 +2751,7 @@ impl LiveDocBuffer {
             self.replace_range(sel, "\n", EditKind::Atomic);
             return;
         }
+        self.try_autolink_before_cursor("");
         let li = self.line_index_for_byte(self.head);
         let Some(dl) = self.lines.get(li).cloned() else {
             self.replace_range(self.head..self.head, "\n", EditKind::Atomic);
@@ -4252,5 +4763,136 @@ mod tests {
         tbl.sync_lines_preserving(&buf.lines, &buf.text, 400.0);
         assert_eq!(buf.lines.len(), 4);
         assert!(((tbl.total_height() - tbl.y_for_line(3)) - 52.25).abs() < 0.01);
+    }
+
+    #[test]
+    fn autolink_projection_conceals_angle_brackets_and_emits_clickable_url() {
+        let line = "Check <https://example.com/a-(b)> now";
+        let proj_off = project_line(line, &LineBlockContext::Paragraph, None);
+        assert_eq!(proj_off.display_text, "Check https://example.com/a-(b) now");
+        assert_eq!(proj_off.links.len(), 1);
+        assert!(proj_off.links[0].concealed);
+        assert_eq!(
+            proj_off.links[0].target,
+            LinkTarget::Url("https://example.com/a-(b)".to_string())
+        );
+        assert_eq!(
+            &proj_off.display_text[proj_off.links[0].disp_range.clone()],
+            "https://example.com/a-(b)"
+        );
+
+        let proj_on = project_line(line, &LineBlockContext::Paragraph, Some(10..10));
+        assert_eq!(proj_on.display_text, line);
+        assert_eq!(proj_on.links.len(), 1);
+        assert!(!proj_on.links[0].concealed);
+    }
+
+    #[test]
+    fn space_and_enter_autolink_preceding_bare_url_and_respect_protected_contexts() {
+        let mut buf = LiveDocBuffer::new(String::new(), false);
+        buf.insert_text("https://example.com/test");
+        buf.insert_text(" ");
+        assert_eq!(buf.text, "<https://example.com/test> ");
+        assert!(buf.undo());
+        assert_eq!(buf.text, "https://example.com/test");
+
+        let mut punct_buf = LiveDocBuffer::new(String::new(), false);
+        punct_buf.insert_text("see https://example.com/foo.");
+        punct_buf.insert_text(" ");
+        assert_eq!(punct_buf.text, "see <https://example.com/foo>. ");
+
+        let mut www_buf = LiveDocBuffer::new(String::new(), false);
+        www_buf.insert_text("www.example.com/path");
+        www_buf.insert_text(" ");
+        assert_eq!(www_buf.text, "[www.example.com/path](https://www.example.com/path) ");
+
+        let mut enter_buf = LiveDocBuffer::new("- https://example.com".to_string(), false);
+        enter_buf.set_cursor(enter_buf.text.len(), false);
+        enter_buf.smart_enter();
+        assert_eq!(enter_buf.text, "- <https://example.com>\n- ");
+
+        // Inline code stays untouched on Space
+        let mut code_buf = LiveDocBuffer::new("`https://example.com`".to_string(), false);
+        code_buf.set_cursor(code_buf.text.len() - 1, false);
+        code_buf.insert_text(" ");
+        assert_eq!(code_buf.text, "`https://example.com `");
+
+        // Code fence stays untouched on Space
+        let mut fence_buf = LiveDocBuffer::new("```\nhttps://example.com\n```".to_string(), false);
+        let pos = "```\nhttps://example.com".len();
+        fence_buf.set_cursor(pos, false);
+        fence_buf.insert_text(" ");
+        assert_eq!(fence_buf.text, "```\nhttps://example.com \n```");
+    }
+
+    #[test]
+    fn pasting_url_over_selected_text_wraps_markdown_link() {
+        let mut buf = LiveDocBuffer::new("Check Play World here".to_string(), false);
+        buf.set_selection(6, 16);
+        buf.insert_text("https://stg-vctrl.vlge.com/play");
+        assert_eq!(
+            buf.text,
+            "Check [Play World](https://stg-vctrl.vlge.com/play) here"
+        );
+
+        let mut replace_url = LiveDocBuffer::new("Go to https://old.com now".to_string(), false);
+        replace_url.set_selection(6, 21);
+        replace_url.insert_text("https://new.com");
+        assert_eq!(replace_url.text, "Go to https://new.com now");
+    }
+
+    #[test]
+    fn linkify_markdown_document_sweeps_bare_urls_preserving_code_tables_parens_and_existing_links() {
+        let input = "\
+---
+url: https://frontmatter.example/keep
+---
+modern work (box) -- https://stg-vctrl.vlge.com/x?mode=play
+NTU - https://www.ntu.edu.sg/education/graduate-programme/master-of-arts-(research)#programme
+| Sayduck | LinkedIn | https://www.linkedin.com/in/egle-tilvikaite/ | 10/03/26 |
+~~Clark University - https://www.clarku.edu/grad/~~
+Inline code `https://myactivity.google.com/` stays plain
+Linked [https://info.midpass.ru/?id=1](https://info.midpass.ru/?id=1) stays intact
+Autolink <https://already.linked> stays intact
+```
+https://code.example.com/ignore
+```";
+
+        let (linked, count) = linkify_markdown_document(input, false);
+        assert_eq!(count, 4);
+        assert!(linked.contains("url: https://frontmatter.example/keep"));
+        assert!(linked.contains("<https://stg-vctrl.vlge.com/x?mode=play>"));
+        assert!(linked.contains(
+            "<https://www.ntu.edu.sg/education/graduate-programme/master-of-arts-(research)#programme>"
+        ));
+        assert!(linked.contains("| <https://www.linkedin.com/in/egle-tilvikaite/> |"));
+        assert!(linked.contains("~~Clark University - <https://www.clarku.edu/grad/>~~"));
+        assert!(linked.contains("`https://myactivity.google.com/`"));
+        assert!(linked.contains("[https://info.midpass.ru/?id=1](https://info.midpass.ru/?id=1)"));
+        assert!(linked.contains("<https://already.linked>"));
+        assert!(linked.contains("```\nhttps://code.example.com/ignore\n```"));
+
+        // Idempotent second pass
+        let (second, second_count) = linkify_markdown_document(&linked, false);
+        assert_eq!(second_count, 0);
+        assert_eq!(second, linked);
+    }
+
+    #[test]
+    fn linkify_handles_checkboxes_before_links_and_preserves_multiline_link_titles() {
+        let input = "\
+- [ ] Check https://task.example.com and [other](https://other.example.com)
+
+    [https://docs.google.com/doc](https://docs.google.com/doc \"https://docs.google.com/doc
+    (https://docs.google.com/doc)\")";
+
+        let (linked, count) = linkify_markdown_document(input, false);
+        assert_eq!(count, 1);
+        assert!(linked.contains(
+            "- [ ] Check <https://task.example.com> and [other](https://other.example.com)"
+        ));
+        assert!(linked.contains(
+            "    [https://docs.google.com/doc](https://docs.google.com/doc \"https://docs.google.com/doc\n    (https://docs.google.com/doc)\")"
+        ));
     }
 }

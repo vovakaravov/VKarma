@@ -60,6 +60,7 @@ pub fn render_right_panel(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl 
                     | TabKind::Typst { headings, .. }
                     | TabKind::Fountain { headings, .. } => headings.clone(),
                     TabKind::Office { doc, .. } => doc.headings.clone(),
+                    TabKind::Presentation { view, .. } => view.read(cx).outline_headings(),
                     TabKind::Epub { view, .. } => view.read(cx).outline_headings(),
                     _ => Vec::new(),
                 },

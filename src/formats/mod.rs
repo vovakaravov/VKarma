@@ -8,6 +8,7 @@ pub mod hex;
 pub mod kanban;
 pub mod mermaid;
 pub mod office;
+pub mod pptx;
 pub mod raster_image;
 pub mod sqlite;
 pub mod subtitle;
