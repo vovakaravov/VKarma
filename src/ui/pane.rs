@@ -1,8 +1,8 @@
 use super::{
     NewItemTemplate, PaneSide, TabKind, VKarmaApp, archive_view, audio_view, canvas_view,
     code_view, epub_view, font_view, fountain_view, kanban_view, markdown_view,
-    mermaid_view, modals, office_view, pdf_view, pptx_view, spreadsheet_view, sqlite_view,
-    subtitle_view, svg_view, tab_badge_and_color, typst_view,
+    mermaid_view, modals, model3d_view, office_view, pdf_view, pptx_view, spreadsheet_view,
+    sqlite_view, subtitle_view, svg_view, tab_badge_and_color, typst_view,
 };
 use crate::theme::{hex_alpha, hex_color, kd};
 use gpui_kit::assets::IconName;
@@ -368,6 +368,9 @@ pub fn render_pane(
             }
             TabKind::Presentation { .. } => {
                 pptx_view::render_pptx_tab(app, side, tab, cx).into_any_element()
+            }
+            TabKind::Model3d { .. } => {
+                model3d_view::render_model3d_tab(app, side, tab, cx).into_any_element()
             }
             TabKind::Epub { .. } => {
                 epub_view::render_epub_tab(app, tab, cx).into_any_element()

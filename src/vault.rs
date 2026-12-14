@@ -19,6 +19,7 @@ pub enum FileKind {
     Mermaid,
     Office,
     Presentation,
+    Model3d,
     Epub,
     Pdf,
     Sqlite,
@@ -38,6 +39,7 @@ impl FileKind {
                 | Self::Pdf
                 | Self::Office
                 | Self::Presentation
+                | Self::Model3d
                 | Self::Epub
                 | Self::Sqlite
                 | Self::Archive
@@ -62,6 +64,7 @@ impl FileKind {
             Self::Mermaid => "MMD",
             Self::Office => "DOC",
             Self::Presentation => "PPT",
+            Self::Model3d => "3D",
             Self::Epub => "EPUB",
             Self::Pdf => "PDF",
             Self::Sqlite => "DB",
@@ -142,6 +145,7 @@ pub fn detect_file_kind(path: &Path) -> FileKind {
         "mmd" | "mermaid" => FileKind::Mermaid,
         "docx" | "odt" => FileKind::Office,
         "pptx" | "odp" => FileKind::Presentation,
+        "glb" | "gltf" | "obj" | "stl" | "ply" | "fbx" => FileKind::Model3d,
         "epub" => FileKind::Epub,
         "pdf" => FileKind::Pdf,
         "sqlite" | "sqlite3" | "db" => FileKind::Sqlite,
@@ -209,6 +213,17 @@ pub fn is_image_extension(target: &str) -> bool {
             | "pam"
             | "dds"
             | "ff"
+    )
+}
+
+pub fn is_3d_model_extension(target: &str) -> bool {
+    let trimmed = target.trim();
+    let Some((_, ext)) = trimmed.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "glb" | "gltf" | "obj" | "stl" | "ply" | "fbx"
     )
 }
 
@@ -816,7 +831,10 @@ fn extract_wikilink_targets(line: &str) -> Vec<String> {
                     .next()
                     .unwrap_or("")
                     .trim();
-                if !clean.is_empty() && (!is_embed || !is_image_extension(clean)) {
+                if !clean.is_empty()
+                    && (!is_embed
+                        || (!is_image_extension(clean) && !is_3d_model_extension(clean)))
+                {
                     out.push(clean.to_string());
                 }
                 i = start + rel_end + 2;
@@ -956,6 +974,8 @@ pub fn search_content(
                         "Office document".to_string()
                     } else if matches!(kind, FileKind::Presentation) {
                         "Presentation".to_string()
+                    } else if matches!(kind, FileKind::Model3d) {
+                        "3D model".to_string()
                     } else if matches!(kind, FileKind::Epub) {
                         "EPUB eBook".to_string()
                     } else if matches!(kind, FileKind::Sqlite) {

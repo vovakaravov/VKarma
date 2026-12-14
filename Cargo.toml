@@ -71,6 +71,14 @@ dirs = "6"
 chrono = { version = "0.4", features = ["serde"] }
 walkdir = "2"
 percent-encoding = "2"
+wgpu = "30.0"
+glam = "0.34"
+bytemuck = { version = "1.25", features = ["derive"] }
+pollster = "0.4"
+smallvec = "1.16"
+gltf = { version = "1.4", features = ["import", "utils", "names"] }
+tobj = "4.0"
+fbxcel-dom = "0.0.10"
 
 [dev-dependencies]
 tempfile = "3"

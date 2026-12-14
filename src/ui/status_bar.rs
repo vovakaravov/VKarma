@@ -171,6 +171,17 @@ pub fn render_status_bar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl I
                     *file_size_bytes as f64 / 1024.0
                 )
             }
+            TabKind::Model3d {
+                view,
+                file_size_bytes,
+            } => {
+                format!(
+                    "{} · {} · {:.1} KB",
+                    tab.rel_path,
+                    view.read(cx).summary(),
+                    *file_size_bytes as f64 / 1024.0
+                )
+            }
             TabKind::Epub {
                 view,
                 file_size_bytes,

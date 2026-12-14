@@ -1,4 +1,5 @@
 use super::find_bar::{FIND_INPUT_W, find_count_badge, floating_find_card};
+use super::model3d_view::{Model3dView, Model3dViewEvent};
 use crate::live_md::{
     DocLine, EditKind, InlineStyle, LineBlockContext, LineHeightTable, LinkTarget, LiveDocBuffer,
     PrefixVisual, ProjectedLine, TableAlign, clamp_char_boundary, list_indent_px_from_cols,
@@ -10,7 +11,7 @@ use crate::markdown::{
     read_image_dimensions,
 };
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
-use crate::vault::{VaultIndex, find_all_byte_ranges};
+use crate::vault::{VaultIndex, find_all_byte_ranges, is_3d_model_extension};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
@@ -71,6 +72,7 @@ pub enum LiveEditorEvent {
         target: LinkTarget,
         in_right_split: bool,
     },
+    OpenFile(PathBuf),
     PasteImage(ClipboardItem),
 }
 
@@ -1107,6 +1109,7 @@ pub struct LiveMarkdownEditor {
     height_table: LineHeightTable,
     layout_cache: HashMap<usize, Rc<CachedLine>>,
     image_dims_cache: HashMap<PathBuf, Option<(f32, f32)>>,
+    embedded_3d_views: HashMap<PathBuf, (Entity<Model3dView>, Subscription)>,
     selected_image_line: Option<usize>,
     active_image_resize: Option<ActiveImageResize>,
     hovered_link: Option<HoveredLink>,
@@ -1154,6 +1157,7 @@ impl LiveMarkdownEditor {
             height_table,
             layout_cache: HashMap::new(),
             image_dims_cache: HashMap::new(),
+            embedded_3d_views: HashMap::new(),
             selected_image_line: None,
             active_image_resize: None,
             hovered_link: None,
@@ -1180,6 +1184,9 @@ impl LiveMarkdownEditor {
     }
 
     pub fn set_doc_path(&mut self, path: PathBuf) {
+        if self.doc_path != path {
+            self.embedded_3d_views.clear();
+        }
         self.doc_path = path;
     }
 
@@ -1625,6 +1632,9 @@ impl LiveMarkdownEditor {
     }
 
     fn natural_image_dims(&mut self, target: &str) -> Option<(f32, f32)> {
+        if is_3d_model_extension(target) {
+            return Some((640.0, 400.0));
+        }
         let path = resolve_image_file(target, &self.doc_path, &self.vault)?;
         if let Some(&cached) = self.image_dims_cache.get(&path) {
             return cached;
@@ -1632,6 +1642,27 @@ impl LiveMarkdownEditor {
         let dims = read_image_dimensions(&path);
         self.image_dims_cache.insert(path, dims);
         dims
+    }
+
+    fn get_or_create_3d_embed(
+        &mut self,
+        path: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> Entity<Model3dView> {
+        if let Some((view, _)) = self.embedded_3d_views.get(&path) {
+            return view.clone();
+        }
+        if self.embedded_3d_views.len() >= 8 {
+            self.embedded_3d_views.clear();
+        }
+        let mpath = path.clone();
+        let view = cx.new(|cx| Model3dView::new(mpath, true, cx));
+        let sub = cx.subscribe(&view, |_, _, event, cx| {
+            let Model3dViewEvent::OpenFullTab(open_path) = event;
+            cx.emit(LiveEditorEvent::OpenFile(open_path.clone()));
+        });
+        self.embedded_3d_views.insert(path, (view.clone(), sub));
+        view
     }
 
     fn resolve_image_box(
@@ -3327,6 +3358,42 @@ impl Render for LiveMarkdownEditor {
 
                 let resolved = resolve_image_file(&target, &self.doc_path, &self.vault);
                 let target_name = target.clone();
+                let is_3d = is_3d_model_extension(&target_name);
+                let frame_body: AnyElement = if let Some(path) = resolved {
+                    if is_3d {
+                        let model_view = self.get_or_create_3d_embed(path, cx);
+                        div()
+                            .size_full()
+                            .rounded(radius)
+                            .overflow_hidden()
+                            .child(model_view)
+                            .into_any_element()
+                    } else {
+                        img(path)
+                            .size_full()
+                            .object_fit(ObjectFit::Contain)
+                            .rounded(radius)
+                            .into_any_element()
+                    }
+                } else {
+                    div()
+                        .size_full()
+                        .rounded(radius)
+                        .bg(hex_color(kd::BG_SIDEBAR))
+                        .border_1()
+                        .border_color(hex_color(kd::BORDER_SUBTLE))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_xs()
+                        .text_color(hex_color(kd::FG_MUTED))
+                        .child(if is_3d {
+                            format!("3D model not found: {target_name}")
+                        } else {
+                            format!("Image not found: {target_name}")
+                        })
+                        .into_any_element()
+                };
                 let mut img_frame = div()
                     .size_full()
                     .rounded(radius)
@@ -3337,27 +3404,7 @@ impl Render for LiveMarkdownEditor {
                             .bg(hex_alpha(0x0e0c0f80))
                             .p_1()
                     })
-                    .child(if let Some(path) = resolved {
-                        img(path)
-                            .size_full()
-                            .object_fit(ObjectFit::Contain)
-                            .rounded(radius)
-                            .into_any_element()
-                    } else {
-                        div()
-                            .size_full()
-                            .rounded(radius)
-                            .bg(hex_color(kd::BG_SIDEBAR))
-                            .border_1()
-                            .border_color(hex_color(kd::BORDER_SUBTLE))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_xs()
-                            .text_color(hex_color(kd::FG_MUTED))
-                            .child(format!("Image not found: {target_name}"))
-                            .into_any_element()
-                    });
+                    .child(frame_body);
 
                 if is_selected {
                     img_frame = img_frame

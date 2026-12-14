@@ -1,5 +1,5 @@
 use crate::theme::{hex_alpha, hex_color, kd};
-use crate::vault::{VaultIndex, is_image_extension};
+use crate::vault::{VaultIndex, is_3d_model_extension, is_image_extension};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::text::{
     MarkdownNode, MarkdownParseContext, MarkdownPlugin, TextView, markdown_ast,
@@ -1086,6 +1086,15 @@ fn render_obsidian_embed(
             .unwrap_or_else(|| current_file.parent().unwrap_or(&vault.root).join(target));
         let encoded = encode_uri_payload(&resolved.to_string_lossy());
         return format!("![{spec}]({VKARMA_IMG_SCHEME}{encoded})");
+    }
+
+    if is_3d_model_extension(target) {
+        let label = Path::new(target)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(target);
+        let note_uri = encode_uri_payload(target);
+        return format!("[3D Model: {label}]({VKARMA_NOTE_SCHEME}{note_uri})");
     }
 
     if let Some(note_path) = vault.resolve_wikilink(target, current_file) {

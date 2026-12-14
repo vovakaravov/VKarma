@@ -12,6 +12,7 @@ pub mod live_editor;
 pub mod markdown_view;
 pub mod mermaid_view;
 pub mod modals;
+pub mod model3d_view;
 pub mod office_view;
 pub mod pane;
 pub mod pdf_view;
@@ -35,6 +36,7 @@ use font_view::FontView;
 use hex_view::HexView;
 use kanban_view::{KanbanView, KanbanViewEvent};
 use mermaid_view::{MermaidView, MermaidViewEvent};
+use model3d_view::Model3dView;
 use pptx_view::PptxView;
 use sqlite_view::SqliteView;
 use subtitle_view::{SubtitleView, SubtitleViewEvent};
@@ -475,6 +477,10 @@ pub enum TabKind {
         view: Entity<PptxView>,
         file_size_bytes: u64,
     },
+    Model3d {
+        view: Entity<Model3dView>,
+        file_size_bytes: u64,
+    },
     Epub {
         view: Entity<EpubView>,
         file_size_bytes: u64,
@@ -669,6 +675,7 @@ pub fn file_kind_color(kind: FileKind) -> Hsla {
         FileKind::Mermaid => hex_color(kd::AQUA),
         FileKind::Office => hex_color(kd::GREEN),
         FileKind::Presentation => hex_color(kd::ORANGE),
+        FileKind::Model3d => hex_color(kd::AQUA),
         FileKind::Epub => hex_color(kd::VIOLET),
         FileKind::Sqlite => hex_color(kd::AQUA),
         FileKind::Archive => hex_color(kd::YELLOW),
@@ -711,6 +718,10 @@ pub fn tab_badge_and_color(tab: &DocumentTab) -> (&'static str, Hsla) {
                 hex_color(kd::ORANGE),
             )
         }
+        TabKind::Model3d { .. } => (
+            crate::formats::model3d::Model3dFormat::from_path(&tab.path).map_or("3D", |f| f.label()),
+            hex_color(kd::AQUA),
+        ),
         TabKind::Epub { .. } => ("EPUB", hex_color(kd::VIOLET)),
         TabKind::Sqlite { .. } => ("DB", hex_color(kd::AQUA)),
         TabKind::Archive { .. } => (
@@ -1743,6 +1754,9 @@ impl VKarmaApp {
             TabKind::Presentation { view, .. } => {
                 view.focus_handle(cx).focus(window, cx);
             }
+            TabKind::Model3d { view, .. } => {
+                view.focus_handle(cx).focus(window, cx);
+            }
             TabKind::Epub { view, .. } => {
                 view.focus_handle(cx).focus(window, cx);
             }
@@ -1893,6 +1907,9 @@ impl VKarmaApp {
                             LiveEditorEvent::PasteImage(item) => {
                                 this.handle_live_image_paste(side, tab_id, item, window, cx);
                             }
+                            LiveEditorEvent::OpenFile(file_path) => {
+                                this.open_file(file_path.clone(), side, window, cx);
+                            }
                         }
                     });
 
@@ -1900,26 +1917,31 @@ impl VKarmaApp {
                     &preview_live_doc,
                     window,
                     move |this, _ed, event, window, cx| {
-                        if let LiveEditorEvent::OpenLink {
-                            target,
-                            in_right_split,
-                        } = event
-                        {
-                            let dest = if *in_right_split {
-                                PaneSide::Right
-                            } else {
-                                side
-                            };
-                            let url: SharedString = match target {
-                                LinkTarget::Wikilink(note) => format!(
-                                    "{}{}",
-                                    crate::markdown::VKARMA_NOTE_SCHEME,
-                                    crate::markdown::encode_uri_payload(note)
-                                )
-                                .into(),
-                                LinkTarget::Url(u) => u.clone().into(),
-                            };
-                            this.handle_markdown_link(tab_id, dest, &url, window, cx);
+                        match event {
+                            LiveEditorEvent::OpenLink {
+                                target,
+                                in_right_split,
+                            } => {
+                                let dest = if *in_right_split {
+                                    PaneSide::Right
+                                } else {
+                                    side
+                                };
+                                let url: SharedString = match target {
+                                    LinkTarget::Wikilink(note) => format!(
+                                        "{}{}",
+                                        crate::markdown::VKARMA_NOTE_SCHEME,
+                                        crate::markdown::encode_uri_payload(note)
+                                    )
+                                    .into(),
+                                    LinkTarget::Url(u) => u.clone().into(),
+                                };
+                                this.handle_markdown_link(tab_id, dest, &url, window, cx);
+                            }
+                            LiveEditorEvent::OpenFile(file_path) => {
+                                this.open_file(file_path.clone(), side, window, cx);
+                            }
+                            _ => {}
                         }
                     },
                 );
@@ -2293,6 +2315,15 @@ impl VKarmaApp {
                 let deck = crate::formats::pptx::PresentationDeck::load(path)?;
                 let view = cx.new(|cx| PptxView::new(path.to_path_buf(), deck, window, cx));
                 TabKind::Presentation {
+                    view,
+                    file_size_bytes: meta.len(),
+                }
+            }
+            FileKind::Model3d => {
+                let meta = fs::metadata(path)?;
+                let mpath = path.to_path_buf();
+                let view = cx.new(|cx| Model3dView::new(mpath, false, cx));
+                TabKind::Model3d {
                     view,
                     file_size_bytes: meta.len(),
                 }
@@ -3018,6 +3049,7 @@ impl VKarmaApp {
                 | TabKind::Pdf { .. }
                 | TabKind::Office { .. }
                 | TabKind::Presentation { .. }
+                | TabKind::Model3d { .. }
                 | TabKind::Epub { .. }
                 | TabKind::Sqlite { .. }
                 | TabKind::Archive { .. }
@@ -3838,7 +3870,10 @@ impl VKarmaApp {
             TabKind::Binary { view, .. } => FindAction::HexView(view.clone()),
             TabKind::Spreadsheet { .. } => FindAction::Spreadsheet,
             TabKind::Office { .. } => FindAction::Office,
-            TabKind::Image { .. } | TabKind::Pdf { .. } | TabKind::Audio { .. } => FindAction::None,
+            TabKind::Image { .. }
+            | TabKind::Pdf { .. }
+            | TabKind::Audio { .. }
+            | TabKind::Model3d { .. } => FindAction::None,
         };
 
         match action {
@@ -4980,6 +5015,8 @@ impl VKarmaApp {
                     view.update(cx, |v, _| v.relocate_audio(updated));
                 } else if let TabKind::Presentation { view, .. } = &tab.kind {
                     view.update(cx, |v, _| v.relocate_deck(updated));
+                } else if let TabKind::Model3d { view, .. } = &tab.kind {
+                    view.update(cx, |v, _| v.relocate_model(updated));
                 } else if let TabKind::Epub { view, .. } = &tab.kind {
                     view.update(cx, |v, _| v.relocate_book(updated));
                 }
