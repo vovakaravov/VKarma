@@ -15,7 +15,7 @@ pub fn atomic_write_string(path: &Path, content: &str) -> Result<()> {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("file");
-    let tmp = path.with_file_name(format!(".{fname}.vkarma-tmp-{}", std::process::id()));
+    let tmp = path.with_file_name(format!(".{fname}.sumi-tmp-{}", std::process::id()));
 
     if fs::write(&tmp, content.as_bytes()).is_ok() {
         if fs::rename(&tmp, path).is_ok() {

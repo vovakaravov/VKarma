@@ -1,4 +1,4 @@
-use super::{ActiveNote, DrawerCreateKind, ItemContextTarget, TreeRowBound, VKarmaMobileApp};
+use super::{ActiveNote, DrawerCreateKind, ItemContextTarget, TreeRowBound, SumiMobileApp};
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use crate::vault::{MarkdownFormatAction, find_line_matches};
 use gpui::{prelude::*, *};
@@ -39,10 +39,10 @@ fn long_press_overlay(
 }
 
 pub fn render_notes_workspace(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
     window: &Window,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let vp_w = f32::from(window.viewport_size().width) - app.safe_area.left - app.safe_area.right;
     let vault_label = app
@@ -526,8 +526,8 @@ pub fn render_notes_workspace(
 }
 
 fn render_formatting_bar(
-    app: &VKarmaMobileApp,
-    cx: &mut Context<VKarmaMobileApp>,
+    app: &SumiMobileApp,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let tools: &[(&str, &str, Option<MarkdownFormatAction>)] = &[
         ("h", "#", Some(MarkdownFormatAction::Heading)),
@@ -655,7 +655,7 @@ fn render_formatting_bar(
 
 fn render_tag_strip(
     note: &ActiveNote,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     h_flex()
         .w_full()
@@ -692,7 +692,7 @@ fn render_tag_strip(
 
 fn render_links_strip(
     note: &ActiveNote,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     h_flex()
         .w_full()
@@ -734,10 +734,10 @@ fn render_links_strip(
 }
 
 fn render_live_edit_canvas(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     note: &ActiveNote,
     bottom_inset: f32,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let keyboard_visible = bottom_inset > app.safe_area.bottom + 40.0;
     let show_toolbar = app.live_editor_focused || keyboard_visible;
@@ -781,10 +781,10 @@ fn render_live_edit_canvas(
 }
 
 fn render_reading_canvas(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     note: &ActiveNote,
     bottom_inset: f32,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     v_flex()
         .size_full()
@@ -808,10 +808,10 @@ fn render_reading_canvas(
 }
 
 fn render_empty_tab_home(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
     _window: &Window,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let vault_name = app
         .vault_root
@@ -1100,9 +1100,9 @@ fn render_empty_tab_home(
 }
 
 fn render_obsidian_bottom_bar(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let can_back = !app.history_back.is_empty();
     let can_fwd = !app.history_forward.is_empty();
@@ -1197,9 +1197,9 @@ fn nav_icon_btn(
 }
 
 pub fn render_sidebar_drawer(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     window: &Window,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let drawer_w = app.drawer_width_for_window(window);
     let progress = app.drawer_progress.clamp(0.0, 1.0);
@@ -1615,7 +1615,7 @@ pub fn render_sidebar_drawer(
                                             .on_click(move |_, window, cx| {
                                                 if let Some(any_ent) = weak.upgrade()
                                                     && let Ok(ent) =
-                                                        any_ent.downcast::<VKarmaMobileApp>()
+                                                        any_ent.downcast::<SumiMobileApp>()
                                                 {
                                                     ent.update(cx, |this, cx| {
                                                         if is_dir {
@@ -1678,7 +1678,7 @@ pub fn render_sidebar_drawer(
                                                                     if let Some(any_ent) =
                                                                         lp_weak.upgrade()
                                                                         && let Ok(ent) = any_ent
-                                                                            .downcast::<VKarmaMobileApp>()
+                                                                            .downcast::<SumiMobileApp>()
                                                                     {
                                                                         let target = if is_dir {
                                                                             ItemContextTarget::Folder {
@@ -1868,7 +1868,7 @@ pub fn render_sidebar_drawer(
                                     match ev.phase {
                                         gpui::TouchPhase::Moved => {
                                             if let Some(any_ent) = gw.upgrade()
-                                                && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                                && let Ok(ent) = any_ent.downcast::<SumiMobileApp>()
                                             {
                                                 ent.update(cx, |this, cx| {
                                                     if this.tree_hold.is_some() {
@@ -1881,7 +1881,7 @@ pub fn render_sidebar_drawer(
                                         }
                                         gpui::TouchPhase::Ended => {
                                             if let Some(any_ent) = gw.upgrade()
-                                                && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                                && let Ok(ent) = any_ent.downcast::<SumiMobileApp>()
                                             {
                                                 ent.update(cx, |this, cx| {
                                                     if this.tree_hold.is_some() {
@@ -1894,7 +1894,7 @@ pub fn render_sidebar_drawer(
                                         }
                                         gpui::TouchPhase::Cancelled => {
                                             if let Some(any_ent) = gw.upgrade()
-                                                && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                                && let Ok(ent) = any_ent.downcast::<SumiMobileApp>()
                                             {
                                                 ent.update(cx, |this, cx| {
                                                     if this.tree_hold.is_some() {
@@ -1987,10 +1987,10 @@ fn drawer_tool_btn(
 }
 
 pub fn render_quick_switcher(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
     _window: &Window,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let query = app.quick_switcher_input.read(cx).value().trim().to_string();
     let show_create_row = !query.is_empty() && !app.vault_index.has_exact_note_name(&query);
@@ -2044,7 +2044,7 @@ pub fn render_quick_switcher(
                             .gap_0p5()
                             .on_click(move |_, window, cx| {
                                 if let Some(any_ent) = weak.upgrade()
-                                    && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                    && let Ok(ent) = any_ent.downcast::<SumiMobileApp>()
                                 {
                                     ent.update(cx, |this, cx| {
                                         this.open_note(p.clone(), false, true, window, cx);
@@ -2128,7 +2128,7 @@ pub fn render_quick_switcher(
                         .gap_2()
                         .on_click(move |_, window, cx| {
                             if let Some(any_ent) = weak.upgrade()
-                                && let Ok(ent) = any_ent.downcast::<VKarmaMobileApp>()
+                                && let Ok(ent) = any_ent.downcast::<SumiMobileApp>()
                             {
                                 ent.update(cx, |this, cx| {
                                     this.open_note(p.clone(), false, true, window, cx);
@@ -2350,9 +2350,9 @@ fn mode_pill(
 }
 
 pub fn render_new_note_modal(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let target_name = app
         .drawer_target_dir
@@ -2471,9 +2471,9 @@ pub fn render_new_note_modal(
 }
 
 pub fn render_more_sheet(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let Some(note) = &app.active_note else {
         return div().into_any_element();
@@ -2680,9 +2680,9 @@ fn sheet_action_row(
 }
 
 pub fn render_item_context_menu(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let Some(target) = app.item_context_menu.clone() else {
         return div().into_any_element();

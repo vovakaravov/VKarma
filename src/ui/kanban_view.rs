@@ -1,5 +1,5 @@
 use super::find_bar::{EditorFindBar, FIND_INPUT_W, find_count_badge, floating_find_card, wrap_editor_with_find};
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::formats::kanban::KanbanBoard;
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use gpui_kit::assets::IconName;
@@ -891,10 +891,10 @@ impl Render for KanbanView {
 }
 
 pub fn render_kanban_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Kanban { view, .. } = &tab.kind else {
         return div().into_any_element();

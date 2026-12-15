@@ -1,4 +1,4 @@
-use super::{TabKind, VKarmaApp};
+use super::{TabKind, SumiApp};
 use crate::formats::archive::format_bytes;
 use crate::formats::audio::{AudioAnalysis, AudioPlayer, analyze_audio, format_time_mmss};
 use crate::theme::{accent_alpha, hex_color, kd};
@@ -734,9 +734,9 @@ impl Render for AudioView {
 }
 
 pub fn render_audio_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Audio {
         view,

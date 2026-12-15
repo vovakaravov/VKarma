@@ -251,7 +251,7 @@ pub fn apply_kanagawa_dragon_theme(cx: &mut App) {
 
     let highlight_theme: Arc<HighlightTheme> = Arc::new(
         serde_json::from_str(KANAGAWA_DRAGON_HIGHLIGHT_JSON)
-            .expect("VKarma highlight JSON must parse"),
+            .expect("Sumi highlight JSON must parse"),
     );
 
     let installed_fonts = cx.text_system().all_font_names();

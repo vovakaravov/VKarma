@@ -1,5 +1,5 @@
 use super::find_bar::{FIND_INPUT_W, find_count_badge, floating_find_card};
-use super::{TabKind, VKarmaApp};
+use super::{TabKind, SumiApp};
 use crate::formats::epub::{EpubBlock, EpubBook, EpubRun};
 use crate::theme::{hex_alpha, hex_color, kd};
 use crate::vault::{OutlineHeading, find_all_byte_ranges};
@@ -673,9 +673,9 @@ impl Render for EpubView {
 }
 
 pub fn render_epub_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Epub {
         view,

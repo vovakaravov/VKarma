@@ -1380,7 +1380,7 @@ flowchart TD
         let seq = "\
 sequenceDiagram
     participant U as User
-    participant App as VKarma
+    participant App as Sumi
     U->>App: Open .mmd
     Note over U,App: Live vector preview
     App-->>U: Rendered SVG

@@ -1,4 +1,4 @@
-use super::{PaneSide, TabKind, TypstViewMode, VKarmaApp};
+use super::{PaneSide, TabKind, TypstViewMode, SumiApp};
 use crate::theme::{hex_alpha, hex_color, kd};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
@@ -12,10 +12,10 @@ use gpui_kit::{
 };
 
 pub fn render_typst_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Typst {
         editor,
@@ -293,7 +293,7 @@ fn typ_mode_btn(
     side: PaneSide,
     tab_id: u64,
     target_mode: TypstViewMode,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> Button {
     Button::new(SharedString::from(id))
         .with_variant(if active {

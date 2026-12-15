@@ -516,7 +516,7 @@ mod tests {
             let mut zw = zip::ZipWriter::new(file);
             zw.start_file("docs/readme.txt", SimpleFileOptions::default())
                 .unwrap();
-            zw.write_all(b"Hello VKarma").unwrap();
+            zw.write_all(b"Hello Sumi").unwrap();
             zw.start_file("raw.bin", SimpleFileOptions::default())
                 .unwrap();
             zw.write_all(&[0u8, 1, 2, 0xff]).unwrap();
@@ -531,7 +531,7 @@ mod tests {
         assert_eq!(zidx.entries.len(), 3);
         assert!(matches!(
             read_entry_preview(&zip_path, "docs/readme.txt", 4096).unwrap(),
-            ArchivePreview::Text(t) if t == "Hello VKarma"
+            ArchivePreview::Text(t) if t == "Hello Sumi"
         ));
         assert!(matches!(
             read_entry_preview(&zip_path, "raw.bin", 4096).unwrap(),

@@ -85,6 +85,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sumi-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "tempfile",
+]
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -95,14 +103,6 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys",
-]
-
-[[package]]
-name = "vkarma-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "tempfile",
 ]
 
 [[package]]

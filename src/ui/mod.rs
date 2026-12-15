@@ -202,7 +202,7 @@ pub fn zen_editor_frame(content: impl IntoElement, zen_mode: bool) -> AnyElement
 }
 
 actions!(
-    vkarma,
+    sumi,
     [
         SaveFile,
         SaveAll,
@@ -793,7 +793,7 @@ impl WorkspaceSlot {
     }
 }
 
-pub struct VKarmaApp {
+pub struct SumiApp {
     pub focus_handle: FocusHandle,
     pub config: AppConfig,
     pub workspaces: Vec<WorkspaceSlot>,
@@ -827,13 +827,13 @@ pub struct VKarmaApp {
     pub image_cache: Entity<LruImageCache>,
 }
 
-impl Focusable for VKarmaApp {
+impl Focusable for SumiApp {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
 
-impl VKarmaApp {
+impl SumiApp {
     pub fn new(initial_target: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut config = AppConfig::load();
         if config.workspaces.is_empty() {
@@ -890,7 +890,7 @@ impl VKarmaApp {
         let active_slot = &workspaces[active_idx];
         let initial_ws = fs::canonicalize(&active_slot.root)
             .unwrap_or_else(|_| active_slot.root.clone());
-        let ws_title = format!("VKarma — {}", active_slot.name);
+        let ws_title = format!("Sumi — {}", active_slot.name);
         config.sidebar_visible = active_slot.sidebar_visible;
         config.right_panel_visible = active_slot.right_panel_visible;
         config.default_md_view = active_slot.default_md_view;
@@ -1226,7 +1226,7 @@ impl VKarmaApp {
             self.hydrate_active_workspace_tabs(window, cx);
         }
 
-        window.set_window_title(&format!("VKarma — {target_name}"));
+        window.set_window_title(&format!("Sumi — {target_name}"));
         self.persist_workspaces();
         if let Some(active_tab) = self.pane(self.active_pane).map(|p| p.active_tab) {
             self.focus_tab_widget(self.active_pane, active_tab, window, cx);
@@ -1290,7 +1290,7 @@ impl VKarmaApp {
         }
         self.workspaces[idx].name = trimmed.clone();
         if idx == self.active_workspace {
-            window.set_window_title(&format!("VKarma — {trimmed}"));
+            window.set_window_title(&format!("Sumi — {trimmed}"));
         }
         self.persist_workspaces();
         cx.notify();
@@ -1896,7 +1896,7 @@ impl VKarmaApp {
                                 let url: SharedString = match target {
                                     LinkTarget::Wikilink(note) => format!(
                                         "{}{}",
-                                        crate::markdown::VKARMA_NOTE_SCHEME,
+                                        crate::markdown::SUMI_NOTE_SCHEME,
                                         crate::markdown::encode_uri_payload(note)
                                     )
                                     .into(),
@@ -1930,7 +1930,7 @@ impl VKarmaApp {
                                 let url: SharedString = match target {
                                     LinkTarget::Wikilink(note) => format!(
                                         "{}{}",
-                                        crate::markdown::VKARMA_NOTE_SCHEME,
+                                        crate::markdown::SUMI_NOTE_SCHEME,
                                         crate::markdown::encode_uri_payload(note)
                                     )
                                     .into(),
@@ -3439,7 +3439,7 @@ impl VKarmaApp {
         cx: &mut Context<Self>,
     ) {
         let url_str = raw_url.as_ref();
-        if let Some(target) = crate::markdown::decode_uri_payload(url_str, crate::markdown::VKARMA_NOTE_SCHEME) {
+        if let Some(target) = crate::markdown::decode_uri_payload(url_str, crate::markdown::SUMI_NOTE_SCHEME) {
             let current_file = self
                 .find_tab(side, tab_id)
                 .map(|t| t.path.clone())
@@ -5123,7 +5123,7 @@ impl VKarmaApp {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Open File(s) in VKarma".into()),
+            prompt: Some("Open File(s) in Sumi".into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
@@ -5429,7 +5429,7 @@ impl VKarmaApp {
     }
 }
 
-impl Render for VKarmaApp {
+impl Render for SumiApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let app_bg = hex_color(kd::BG_MAIN);
         let toolbar_bg = hex_color(kd::BG_SIDEBAR);
@@ -5705,7 +5705,7 @@ impl Render for VKarmaApp {
             pane::render_pane(self, PaneSide::Left, window, cx).into_any_element()
         };
 
-        let mut workspace_split = h_resizable("vkarma-main-layout");
+        let mut workspace_split = h_resizable("sumi-main-layout");
         if self.config.sidebar_visible {
             workspace_split = workspace_split.child(
                 resizable_panel()

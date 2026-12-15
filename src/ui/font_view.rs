@@ -1,4 +1,4 @@
-use super::{TabKind, VKarmaApp};
+use super::{TabKind, SumiApp};
 use crate::formats::archive::format_bytes;
 use crate::formats::font::FontInfo;
 use crate::theme::{accent_alpha, hex_color, kd};
@@ -533,9 +533,9 @@ impl Render for FontView {
 }
 
 pub fn render_font_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Font {
         view,

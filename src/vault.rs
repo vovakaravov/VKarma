@@ -762,7 +762,7 @@ fn read_dir_tree(
             if !show_hidden && name.starts_with('.') {
                 continue;
             }
-            if name.ends_with(".vkarma-tmp") {
+            if name.ends_with(".sumi-tmp") {
                 continue;
             }
             let rel_path = path
@@ -1101,7 +1101,7 @@ pub fn extract_headings(content: &str, is_typst: bool) -> Vec<OutlineHeading> {
     out
 }
 
-pub use vkarma_core::fs_util::atomic_write_string;
+pub use sumi_core::fs_util::atomic_write_string;
 
 pub fn normalize_new_file_name(raw_name: &str) -> String {
     let trimmed = raw_name.trim().trim_start_matches(['/', '\\']);
@@ -1186,7 +1186,7 @@ pub fn create_adaptive_file(dest: &Path) -> Result<()> {
             create_new_file(dest, starter)
         }
         FileKind::Svg => {
-            let starter = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"240\" height=\"160\" viewBox=\"0 0 240 160\">\n  <rect x=\"20\" y=\"20\" width=\"200\" height=\"120\" rx=\"14\" fill=\"#222020\" stroke=\"#8ba4b0\" stroke-width=\"3\"/>\n  <text x=\"120\" y=\"86\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"18\" fill=\"#c5c9c5\">VKarma SVG</text>\n</svg>\n";
+            let starter = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"240\" height=\"160\" viewBox=\"0 0 240 160\">\n  <rect x=\"20\" y=\"20\" width=\"200\" height=\"120\" rx=\"14\" fill=\"#222020\" stroke=\"#8ba4b0\" stroke-width=\"3\"/>\n  <text x=\"120\" y=\"86\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"18\" fill=\"#c5c9c5\">Sumi SVG</text>\n</svg>\n";
             create_new_file(dest, starter)
         }
         FileKind::Typst => create_new_file(

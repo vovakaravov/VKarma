@@ -1,13 +1,13 @@
 [package]
-name = "vkarma-model3d"
+name = "sumi-model3d"
 version = "0.1.0"
 edition = "2024"
-description = "Pure-Rust 3D model loaders and CPU thumbnail rasterizer for VKarma and Dolphin"
+description = "Pure-Rust 3D model loaders and CPU thumbnail rasterizer for Sumi and Dolphin"
 license = "MIT"
 
 [[bin]]
-name = "vkarma-thumb3d"
-path = "src/bin/vkarma-thumb3d.rs"
+name = "sumi-thumb3d"
+path = "src/bin/sumi-thumb3d.rs"
 
 [dependencies]
 anyhow = "1.0"

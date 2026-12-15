@@ -49,7 +49,7 @@ pub fn accent_alpha(alpha: u8) -> Hsla {
     rgba((kd::ACCENT << 8) | (alpha as u32)).into()
 }
 
-/// Applies VKarma's Kanagawa Dragon palette to gpui-kit's global Theme.
+/// Applies Sumi's Kanagawa Dragon palette to gpui-kit's global Theme.
 pub fn apply_mobile_theme(cx: &mut App) {
     // Android 14+ removed static Roboto Bold/Italic TTFs from /system/fonts/,
     // so register static Noto Sans Regular/Medium/Bold/Italic/BoldItalic faces.
@@ -60,7 +60,7 @@ pub fn apply_mobile_theme(cx: &mut App) {
         Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Italic.ttf")),
         Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-BoldItalic.ttf")),
     ]) {
-        log::warn!("VKarma Mobile: failed to register bundled Noto Sans fonts: {err:#}");
+        log::warn!("Sumi Mobile: failed to register bundled Noto Sans fonts: {err:#}");
     }
 
     Theme::change(ThemeMode::Dark, None, cx);

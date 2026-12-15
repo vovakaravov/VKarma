@@ -1884,7 +1884,7 @@ mod tests {
 
             z.start_file("docProps/core.xml", opts).unwrap();
             z.write_all(
-                br#"<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>VKarma Deck</dc:title></cp:coreProperties>"#,
+                br#"<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Sumi Deck</dc:title></cp:coreProperties>"#,
             )
             .unwrap();
 
@@ -1923,7 +1923,7 @@ mod tests {
 
             z.start_file("ppt/slides/slide1.xml", opts).unwrap();
             z.write_all(
-                br#"<?xml version="1.0"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:cSld><p:bg><p:bgPr><a:solidFill><a:schemeClr val="dk1"/></a:solidFill></p:bgPr></p:bg><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p><a:pPr algn="ctr"/><a:r><a:rPr b="1"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:rPr><a:t>Hello VKarma</a:t></a:r></a:p></p:txBody></p:sp><p:pic><p:nvPicPr><p:cNvPr id="3" name="Logo" descr="VK Logo"/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rImg"/></p:blipFill><p:spPr><a:xfrm><a:off x="1219200" y="1800000"/><a:ext cx="2438400" cy="2438400"/></a:xfrm></p:spPr></p:pic></p:spTree></p:cSld></p:sld>"#,
+                br#"<?xml version="1.0"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:cSld><p:bg><p:bgPr><a:solidFill><a:schemeClr val="dk1"/></a:solidFill></p:bgPr></p:bg><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p><a:pPr algn="ctr"/><a:r><a:rPr b="1"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:rPr><a:t>Hello Sumi</a:t></a:r></a:p></p:txBody></p:sp><p:pic><p:nvPicPr><p:cNvPr id="3" name="Logo" descr="VK Logo"/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rImg"/></p:blipFill><p:spPr><a:xfrm><a:off x="1219200" y="1800000"/><a:ext cx="2438400" cy="2438400"/></a:xfrm></p:spPr></p:pic></p:spTree></p:cSld></p:sld>"#,
             )
             .unwrap();
 
@@ -1944,13 +1944,13 @@ mod tests {
 
         let deck = PresentationDeck::load(&pptx_path).unwrap();
         assert_eq!(deck.format, PresentationFormat::Pptx);
-        assert_eq!(deck.title.as_deref(), Some("VKarma Deck"));
+        assert_eq!(deck.title.as_deref(), Some("Sumi Deck"));
         assert!((deck.slide_width_pt - 960.0).abs() < 0.5);
         assert!((deck.slide_height_pt - 540.0).abs() < 0.5);
         assert_eq!(deck.slides.len(), 2);
 
         let s1 = &deck.slides[0];
-        assert_eq!(s1.title, "Hello VKarma");
+        assert_eq!(s1.title, "Hello Sumi");
         assert!(matches!(s1.background, SlideBackground::Solid(0x1f1f28)));
         assert_eq!(s1.notes, "Remember to demo presenter mode.");
         assert_eq!(s1.elements.len(), 2);
@@ -1990,10 +1990,10 @@ mod tests {
 
         let headings = deck.outline_headings();
         assert_eq!(headings.len(), 2);
-        assert_eq!(headings[0].title, "1. Hello VKarma");
+        assert_eq!(headings[0].title, "1. Hello Sumi");
 
         let md = deck.to_markdown();
-        assert!(md.contains("## Slide 1: Hello VKarma"));
+        assert!(md.contains("## Slide 1: Hello Sumi"));
         assert!(md.contains("**Speaker Notes:** Remember to demo presenter mode."));
         assert!(md.contains("| Col A | Col B |"));
 

@@ -36,7 +36,7 @@ pub fn compile_typst_png(
     let start = Instant::now();
     let seq = COMPILE_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_dir = std::env::temp_dir().join(format!(
-        "vkarma-typst-{}-{seq}",
+        "sumi-typst-{}-{seq}",
         std::process::id()
     ));
 
@@ -204,7 +204,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let doc = tmp.path().join("doc.typ");
         let pdf = tmp.path().join("doc.pdf");
-        let source = "= Hello VKarma\n\n$ a^2 + b^2 = c^2 $\n";
+        let source = "= Hello Sumi\n\n$ a^2 + b^2 = c^2 $\n";
 
         let compiled = compile_typst_png(source, &doc, tmp.path(), 144);
         assert!(compiled.error.is_none(), "error: {:?}", compiled.error);

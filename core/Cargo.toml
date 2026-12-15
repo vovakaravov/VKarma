@@ -1,8 +1,8 @@
 [package]
-name = "vkarma-core"
+name = "sumi-core"
 version = "0.1.0"
 edition = "2024"
-description = "Shared live Markdown buffer/projection engine, image spec parser, and atomic file helpers for VKarma desktop & Android"
+description = "Shared live Markdown buffer/projection engine, image spec parser, and atomic file helpers for Sumi desktop & Android"
 license = "MIT"
 
 [dependencies]

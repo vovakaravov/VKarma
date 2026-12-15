@@ -1,5 +1,5 @@
 use super::{
-    NewItemTemplate, PaneSide, TabKind, VKarmaApp, archive_view, audio_view, canvas_view,
+    NewItemTemplate, PaneSide, TabKind, SumiApp, archive_view, audio_view, canvas_view,
     code_view, epub_view, font_view, fountain_view, kanban_view, markdown_view,
     mermaid_view, modals, model3d_view, office_view, pdf_view, pptx_view, spreadsheet_view,
     sqlite_view, subtitle_view, svg_view, tab_badge_and_color, typst_view,
@@ -66,10 +66,10 @@ impl Render for DraggedTabPreview {
 }
 
 pub fn render_pane(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let is_active_pane = app.active_pane == side;
     let border = hex_color(kd::BORDER_SUBTLE);
@@ -430,9 +430,9 @@ pub fn render_pane(
 }
 
 fn render_empty_pane(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let ws_root = app.workspace_root.clone();
     let entity = cx.entity();
@@ -460,7 +460,7 @@ fn render_empty_pane(
                                 .text_lg()
                                 .font_weight(gpui_kit::FontWeight::BOLD)
                                 .text_color(hex_color(kd::ACCENT))
-                                .child("VKarma"),
+                                .child("Sumi"),
                         )
                         .child(
                             div()

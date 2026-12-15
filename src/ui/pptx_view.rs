@@ -1,5 +1,5 @@
 use super::find_bar::{FIND_INPUT_W, find_count_badge, floating_find_card};
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::formats::pptx::{
     PresentationDeck, ShapeKind, Slide, SlideBackground, SlideElement, SlideParagraph, SlideRun,
     TextAlign,
@@ -1149,10 +1149,10 @@ impl Render for PptxView {
 }
 
 pub fn render_pptx_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Presentation {
         view,

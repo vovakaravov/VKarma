@@ -1,4 +1,4 @@
-use super::{TabKind, VKarmaApp};
+use super::{TabKind, SumiApp};
 use crate::formats::archive::{
     ArchiveIndex, ArchivePreview, extract_all_safe, format_bytes, read_entry_preview,
 };
@@ -408,9 +408,9 @@ impl Render for ArchiveView {
 }
 
 pub fn render_archive_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Archive {
         view,

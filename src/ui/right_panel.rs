@@ -1,4 +1,4 @@
-use super::{RightPanelTab, TabKind, VKarmaApp};
+use super::{RightPanelTab, TabKind, SumiApp};
 use crate::theme::{hex_color, kd};
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -8,7 +8,7 @@ use gpui_kit::{
     Styled, div, px,
 };
 
-pub fn render_right_panel(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl IntoElement {
+pub fn render_right_panel(app: &SumiApp, cx: &mut Context<SumiApp>) -> impl IntoElement {
     let sidebar_bg = hex_color(kd::BG_SIDEBAR);
     let border = hex_color(kd::BORDER_SUBTLE);
     let fg_muted = hex_color(kd::FG_MUTED);

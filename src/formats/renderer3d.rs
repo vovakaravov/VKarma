@@ -488,7 +488,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     };
 
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("vkarma_3d_device"),
+        label: Some("sumi_3d_device"),
         required_features,
         required_limits: wgpu::Limits::default(),
         memory_hints: wgpu::MemoryHints::Performance,
@@ -498,7 +498,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     .context("Failed to request WGPU device for 3D viewer")?;
 
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("vkarma_3d_sampler"),
+        label: Some("sumi_3d_sampler"),
         address_mode_u: wgpu::AddressMode::Repeat,
         address_mode_v: wgpu::AddressMode::Repeat,
         mag_filter: wgpu::FilterMode::Linear,
@@ -510,7 +510,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     let fallback_tex = device.create_texture_with_data(
         &queue,
         &wgpu::TextureDescriptor {
-            label: Some("vkarma_3d_white_tex"),
+            label: Some("sumi_3d_white_tex"),
             size: wgpu::Extent3d {
                 width: 1,
                 height: 1,
@@ -529,7 +529,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     let fallback_tex_view = fallback_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
     let mesh_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("vkarma_3d_mesh_bgl"),
+        label: Some("sumi_3d_mesh_bgl"),
         entries: &[
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
@@ -561,7 +561,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     });
 
     let line_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("vkarma_3d_line_bgl"),
+        label: Some("sumi_3d_line_bgl"),
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -575,21 +575,21 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     });
 
     let mesh_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("vkarma_3d_mesh_wgsl"),
+        label: Some("sumi_3d_mesh_wgsl"),
         source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER_MESH_WGSL)),
     });
     let line_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("vkarma_3d_lines_wgsl"),
+        label: Some("sumi_3d_lines_wgsl"),
         source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER_LINES_WGSL)),
     });
 
     let mesh_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("vkarma_3d_mesh_pl"),
+        label: Some("sumi_3d_mesh_pl"),
         bind_group_layouts: &[Some(&mesh_bgl)],
         immediate_size: 0,
     });
     let line_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("vkarma_3d_line_pl"),
+        label: Some("sumi_3d_line_pl"),
         bind_group_layouts: &[Some(&line_bgl)],
         immediate_size: 0,
     });
@@ -674,7 +674,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     };
 
     let mesh_pipeline_cull = make_mesh_pipeline(
-        "vkarma_3d_mesh_cull",
+        "sumi_3d_mesh_cull",
         "fs_main",
         Some(wgpu::Face::Back),
         wgpu::PolygonMode::Fill,
@@ -682,7 +682,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
         wgpu::DepthBiasState::default(),
     );
     let mesh_pipeline_nocull = make_mesh_pipeline(
-        "vkarma_3d_mesh_nocull",
+        "sumi_3d_mesh_nocull",
         "fs_main",
         None,
         wgpu::PolygonMode::Fill,
@@ -691,7 +691,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
     );
     let wire_pipeline = if supports_polygon_line {
         make_mesh_pipeline(
-            "vkarma_3d_wire_poly",
+            "sumi_3d_wire_poly",
             "fs_wire",
             None,
             wgpu::PolygonMode::Line,
@@ -704,7 +704,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
         )
     } else {
         make_mesh_pipeline(
-            "vkarma_3d_wire_lines",
+            "sumi_3d_wire_lines",
             "fs_wire",
             None,
             wgpu::PolygonMode::Fill,
@@ -717,7 +717,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
         )
     };
     let point_pipeline = make_mesh_pipeline(
-        "vkarma_3d_points",
+        "sumi_3d_points",
         "fs_main",
         None,
         wgpu::PolygonMode::Fill,
@@ -743,7 +743,7 @@ fn init_gpu_3d_context() -> Result<Arc<Gpu3dContext>> {
         attributes: &line_attrs,
     };
     let line_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("vkarma_3d_line_pipeline"),
+        label: Some("sumi_3d_line_pipeline"),
         layout: Some(&line_pl),
         vertex: wgpu::VertexState {
             module: &line_shader,
@@ -960,7 +960,7 @@ impl GpuModel3d {
             let tex = ctx.device.create_texture_with_data(
                 &ctx.queue,
                 &wgpu::TextureDescriptor {
-                    label: Some(&format!("vkarma_3d_tex_{ix}")),
+                    label: Some(&format!("sumi_3d_tex_{ix}")),
                     size: wgpu::Extent3d {
                         width: t.width.max(1),
                         height: t.height.max(1),
@@ -1009,7 +1009,7 @@ impl GpuModel3d {
             let vertex_buf = ctx
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(&format!("vkarma_3d_vbuf_{ix}")),
+                    label: Some(&format!("sumi_3d_vbuf_{ix}")),
                     contents: bytemuck::cast_slice(&m.vertices),
                     usage: wgpu::BufferUsages::VERTEX,
                 });
@@ -1018,7 +1018,7 @@ impl GpuModel3d {
                 Some(
                     ctx.device
                         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some(&format!("vkarma_3d_ibuf_{ix}")),
+                            label: Some(&format!("sumi_3d_ibuf_{ix}")),
                             contents: bytemuck::cast_slice(&m.indices),
                             usage: wgpu::BufferUsages::INDEX,
                         }),
@@ -1039,7 +1039,7 @@ impl GpuModel3d {
                     let buf = ctx
                         .device
                         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some(&format!("vkarma_3d_ebuf_{ix}")),
+                            label: Some(&format!("sumi_3d_ebuf_{ix}")),
                             contents: bytemuck::cast_slice(&edges),
                             usage: wgpu::BufferUsages::INDEX,
                         });
@@ -1059,12 +1059,12 @@ impl GpuModel3d {
             let uniform_buf = ctx
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(&format!("vkarma_3d_ubuf_{ix}")),
+                    label: Some(&format!("sumi_3d_ubuf_{ix}")),
                     contents: bytemuck::bytes_of(&dummy_uniform),
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 });
             let bind_group = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(&format!("vkarma_3d_bg_{ix}")),
+                label: Some(&format!("sumi_3d_bg_{ix}")),
                 layout: &ctx.mesh_bgl,
                 entries: &[
                     wgpu::BindGroupEntry {
@@ -1101,7 +1101,7 @@ impl GpuModel3d {
         let grid_buf = ctx
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("vkarma_3d_grid"),
+                label: Some("sumi_3d_grid"),
                 contents: bytemuck::cast_slice(&grid_verts),
                 usage: wgpu::BufferUsages::VERTEX,
             });
@@ -1110,7 +1110,7 @@ impl GpuModel3d {
         let bounds_buf = ctx
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("vkarma_3d_bounds"),
+                label: Some("sumi_3d_bounds"),
                 contents: bytemuck::cast_slice(&bounds_verts),
                 usage: wgpu::BufferUsages::VERTEX,
             });
@@ -1118,12 +1118,12 @@ impl GpuModel3d {
         let line_uniform_buf = ctx
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("vkarma_3d_line_u"),
+                label: Some("sumi_3d_line_u"),
                 contents: bytemuck::bytes_of(&dummy_uniform),
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             });
         let line_bind_group = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("vkarma_3d_line_bg"),
+            label: Some("sumi_3d_line_bg"),
             layout: &ctx.line_bgl,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
@@ -1158,7 +1158,7 @@ impl GpuModel3d {
                 depth_or_array_layers: 1,
             };
             let msaa_tex = self.ctx.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("vkarma_3d_msaa_color"),
+                label: Some("sumi_3d_msaa_color"),
                 size,
                 mip_level_count: 1,
                 sample_count: MSAA_SAMPLES,
@@ -1168,7 +1168,7 @@ impl GpuModel3d {
                 view_formats: &[],
             });
             let resolve_tex = self.ctx.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("vkarma_3d_resolve_color"),
+                label: Some("sumi_3d_resolve_color"),
                 size,
                 mip_level_count: 1,
                 sample_count: 1,
@@ -1178,7 +1178,7 @@ impl GpuModel3d {
                 view_formats: &[],
             });
             let depth_tex = self.ctx.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("vkarma_3d_depth"),
+                label: Some("sumi_3d_depth"),
                 size,
                 mip_level_count: 1,
                 sample_count: MSAA_SAMPLES,
@@ -1192,7 +1192,7 @@ impl GpuModel3d {
             let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
             let padded_bytes_per_row = unpadded.div_ceil(align) * align;
             let staging_buf = self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("vkarma_3d_staging"),
+                label: Some("sumi_3d_staging"),
                 size: (padded_bytes_per_row as u64) * (height as u64),
                 usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
@@ -1266,12 +1266,12 @@ impl GpuModel3d {
             .ctx
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("vkarma_3d_encoder"),
+                label: Some("sumi_3d_encoder"),
             });
 
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("vkarma_3d_pass"),
+                label: Some("sumi_3d_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &targets.msaa_color_view,
                     resolve_target: Some(&targets.resolve_view),

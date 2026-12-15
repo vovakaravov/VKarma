@@ -16,8 +16,8 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub const VKARMA_NOTE_SCHEME: &str = "vkarma-note://";
-pub const VKARMA_IMG_SCHEME: &str = "vkarma-img://";
+pub const SUMI_NOTE_SCHEME: &str = "sumi-note://";
+pub const SUMI_IMG_SCHEME: &str = "sumi-img://";
 
 /// URL-safe percent encoding that leaves `/` `-` `_` `.` `~` readable while escaping spaces, `?`, `#`, `(`, `)`, `%`, etc.
 const PATH_ENCODE_SET: &AsciiSet = &CONTROLS
@@ -51,7 +51,7 @@ pub fn decode_uri_payload(uri: &str, scheme: &str) -> Option<String> {
         .map(|s| s.into_owned())
 }
 
-pub use vkarma_core::image_spec::{
+pub use sumi_core::image_spec::{
     ImageAlign, StyledImageSpec, compute_image_display_size, format_image_spec, parse_image_spec,
     read_image_dimensions, read_image_dimensions_from_bytes,
 };
@@ -87,7 +87,7 @@ impl MarkdownPlugin for StyledImagePlugin {
     }
 
     fn name(&self) -> &str {
-        "vkarma_styled_image"
+        "sumi_styled_image"
     }
 
     fn parse(
@@ -101,7 +101,7 @@ impl MarkdownPlugin for StyledImagePlugin {
         let Some(markdown_ast::Node::Image(image)) = paragraph.children.first() else {
             return None;
         };
-        let decoded = decode_uri_payload(&image.url, VKARMA_IMG_SCHEME)?;
+        let decoded = decode_uri_payload(&image.url, SUMI_IMG_SCHEME)?;
         let path = PathBuf::from(decoded);
         let spec = parse_image_spec(&image.alt);
 
@@ -274,7 +274,7 @@ impl MarkdownPlugin for SceneBreakPlugin {
     }
 
     fn name(&self) -> &str {
-        "vkarma_scene_break"
+        "sumi_scene_break"
     }
 
     fn parse(
@@ -307,7 +307,7 @@ impl MarkdownPlugin for SceneBreakPlugin {
 }
 
 pub fn resolve_inline_image_source(uri: &SharedUri) -> ImageSource {
-    if let Some(decoded) = decode_uri_payload(uri.as_ref(), VKARMA_IMG_SCHEME) {
+    if let Some(decoded) = decode_uri_payload(uri.as_ref(), SUMI_IMG_SCHEME) {
         return ImageSource::from(PathBuf::from(decoded));
     }
     ImageSource::from(uri.clone())
@@ -873,7 +873,7 @@ fn preprocess_inline_obsidian(
                         .to_string()
                 });
             let encoded = encode_uri_payload(raw_target);
-            out.push_str(&format!("[{display}]({VKARMA_NOTE_SCHEME}{encoded})"));
+            out.push_str(&format!("[{display}]({SUMI_NOTE_SCHEME}{encoded})"));
             let target_byte = byte_idx + 2 + end_rel + 2;
             while pos < chars.len() && chars[pos].0 < target_byte {
                 pos += 1;
@@ -890,7 +890,7 @@ fn preprocess_inline_obsidian(
             let resolved_img = if trimmed_url.starts_with("http://")
                 || trimmed_url.starts_with("https://")
                 || trimmed_url.starts_with("data:")
-                || trimmed_url.starts_with(VKARMA_IMG_SCHEME)
+                || trimmed_url.starts_with(SUMI_IMG_SCHEME)
             {
                 None
             } else {
@@ -904,7 +904,7 @@ fn preprocess_inline_obsidian(
 
             if let Some(abs_path) = resolved_img {
                 let encoded = encode_uri_payload(&abs_path.to_string_lossy());
-                out.push_str(&format!("![{alt}]({VKARMA_IMG_SCHEME}{encoded})"));
+                out.push_str(&format!("![{alt}]({SUMI_IMG_SCHEME}{encoded})"));
             } else {
                 out.push_str(&line[byte_idx..byte_idx + consumed]);
             }
@@ -1085,7 +1085,7 @@ fn render_obsidian_embed(
             .resolve_asset(target, current_file)
             .unwrap_or_else(|| current_file.parent().unwrap_or(&vault.root).join(target));
         let encoded = encode_uri_payload(&resolved.to_string_lossy());
-        return format!("![{spec}]({VKARMA_IMG_SCHEME}{encoded})");
+        return format!("![{spec}]({SUMI_IMG_SCHEME}{encoded})");
     }
 
     if is_3d_model_extension(target) {
@@ -1094,7 +1094,7 @@ fn render_obsidian_embed(
             .and_then(|n| n.to_str())
             .unwrap_or(target);
         let note_uri = encode_uri_payload(target);
-        return format!("[3D Model: {label}]({VKARMA_NOTE_SCHEME}{note_uri})");
+        return format!("[3D Model: {label}]({SUMI_NOTE_SCHEME}{note_uri})");
     }
 
     if let Some(note_path) = vault.resolve_wikilink(target, current_file) {
@@ -1105,14 +1105,14 @@ fn render_obsidian_embed(
         let note_uri = encode_uri_payload(target);
 
         if depth >= 2 {
-            return format!("[Embedded: {note_name}]({VKARMA_NOTE_SCHEME}{note_uri})");
+            return format!("[Embedded: {note_name}]({SUMI_NOTE_SCHEME}{note_uri})");
         }
 
         if let Ok(raw_embedded) = fs::read_to_string(&note_path) {
             let body = strip_frontmatter(&raw_embedded);
             let rendered_body = preprocess_obsidian_markdown(body, &note_path, vault, depth + 1);
             let mut quoted =
-                format!("> **[Embedded: {note_name}]({VKARMA_NOTE_SCHEME}{note_uri})**\n>\n");
+                format!("> **[Embedded: {note_name}]({SUMI_NOTE_SCHEME}{note_uri})**\n>\n");
             for l in rendered_body.lines().take(60) {
                 if l.is_empty() {
                     quoted.push_str(">\n");
@@ -1434,10 +1434,10 @@ See [[Other Note#Sec|My Link]] and `[[Ignored Code]]`.
 ";
         let pre = preprocess_obsidian_markdown(raw, &root.join("Current.md"), &vault, 0);
         assert!(pre.contains("> **TIP** — Fast workflow"));
-        assert!(pre.contains("[My Link](vkarma-note://Other%20Note%23Sec)"));
+        assert!(pre.contains("[My Link](sumi-note://Other%20Note%23Sec)"));
         assert!(pre.contains("`[[Ignored Code]]`"));
         assert!(pre.contains("[[Inside Fence]]"));
-        assert!(pre.contains("![center|400](vkarma-img://"));
+        assert!(pre.contains("![center|400](sumi-img://"));
         assert!(!pre.contains("](attachments/my pic.png)"));
     }
 
@@ -1556,11 +1556,11 @@ After center image.
 ";
         let pre = preprocess_obsidian_markdown(raw, &root.join("note.md"), &vault, 0);
         // Floated image joins across the blank line into the same paragraph
-        assert!(pre.contains("![240|left|wrap](vkarma-img://"));
+        assert!(pre.contains("![240|left|wrap](sumi-img://"));
         assert!(!pre.contains("pic.png)\n\nFirst prose line"));
         assert!(pre.contains("pic.png)\nFirst prose line  \nSecond prose line\n"));
         // Center non-wrapped image keeps blank line separator intact
-        assert!(pre.contains("![300|center](vkarma-img://"));
+        assert!(pre.contains("![300|center](sumi-img://"));
         assert!(pre.contains("pic.png)\n\nAfter center image."));
     }
 }

@@ -82,7 +82,7 @@ mod tests {
     fn renders_valid_svg_and_rejects_invalid() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">
             <rect x="8" y="8" width="104" height="64" rx="8" fill="#8ba4b0"/>
-            <text x="60" y="45" text-anchor="middle" font-size="14" fill="#181616">VKarma</text>
+            <text x="60" y="45" text-anchor="middle" font-size="14" fill="#181616">Sumi</text>
         </svg>"##;
 
         let res = render_svg_to_image(svg, 2048).unwrap();

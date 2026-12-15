@@ -1,4 +1,4 @@
-use super::{FountainViewMode, PaneSide, TabKind, VKarmaApp};
+use super::{FountainViewMode, PaneSide, TabKind, SumiApp};
 use crate::fountain::{FountainDocument, FountainElement};
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use gpui_kit::assets::IconName;
@@ -13,10 +13,10 @@ use gpui_kit::{
 };
 
 pub fn render_fountain_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Fountain {
         editor,
@@ -270,7 +270,7 @@ fn ftn_mode_btn(
     side: PaneSide,
     tab_id: u64,
     target_mode: FountainViewMode,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> Button {
     Button::new(SharedString::from(id))
         .with_variant(if active {
@@ -344,7 +344,7 @@ fn render_script_preview(
     doc: &FountainDocument,
     paper_light: bool,
     show_notes: bool,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let pal = script_palette(paper_light);
     let mono_font = cx.theme().mono_font_family.clone();

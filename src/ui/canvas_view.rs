@@ -1,7 +1,7 @@
 use super::find_bar::{
     EditorFindBar, FIND_INPUT_W, find_count_badge, floating_find_card, wrap_editor_with_find,
 };
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::formats::canvas::{CanvasDoc, CanvasNode, canvas_color_u32, edge_endpoints};
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use crate::vault::{VaultIndex, is_image_extension};
@@ -1409,10 +1409,10 @@ impl Render for CanvasView {
 }
 
 pub fn render_canvas_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Canvas { view, .. } = &tab.kind else {
         return div().into_any_element();

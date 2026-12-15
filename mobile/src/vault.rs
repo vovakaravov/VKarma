@@ -103,7 +103,7 @@ pub struct WikilinkRef {
     pub display: String,
 }
 
-pub use vkarma_core::live_md::MarkdownFormatAction;
+pub use sumi_core::live_md::MarkdownFormatAction;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -866,7 +866,7 @@ fn rewrite_wikilinks_in_line(line: &str, out: &mut String) {
                                 utf8_percent_encode(&target, NON_ALPHANUMERIC).to_string();
                             out.push('[');
                             out.push_str(label);
-                            out.push_str("](vkarma-wiki://");
+                            out.push_str("](sumi-wiki://");
                             out.push_str(&encoded);
                             out.push(')');
                             i = start + rel_close + 2;
@@ -1212,10 +1212,10 @@ pub fn is_readable_note_ext(ext: &str) -> bool {
 pub fn app_storage_dir(subdir: &str) -> PathBuf {
     #[cfg(target_os = "android")]
     let base = gpui_mobile::packages::path_provider::documents_directory()
-        .unwrap_or_else(|_| PathBuf::from("/data/local/tmp/vkarma-mobile"));
+        .unwrap_or_else(|_| PathBuf::from("/data/local/tmp/sumi-mobile"));
 
     #[cfg(not(target_os = "android"))]
-    let base = std::env::temp_dir().join("vkarma-mobile");
+    let base = std::env::temp_dir().join("sumi-mobile");
 
     let target = if subdir.trim().is_empty() {
         base
@@ -1232,7 +1232,7 @@ pub fn app_cache_dir(subdir: &str) -> PathBuf {
         .unwrap_or_else(|_| app_storage_dir("cache"));
 
     #[cfg(not(target_os = "android"))]
-    let base = std::env::temp_dir().join("vkarma-mobile-cache");
+    let base = std::env::temp_dir().join("sumi-mobile-cache");
 
     let target = if subdir.trim().is_empty() {
         base
@@ -1463,7 +1463,7 @@ pub fn find_line_matches(content: &str, query: &str, limit: usize) -> Vec<(usize
         .collect()
 }
 
-pub use vkarma_core::fs_util::atomic_write_string;
+pub use sumi_core::fs_util::atomic_write_string;
 
 pub fn sanitize_note_filename(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
@@ -1558,7 +1558,7 @@ mod tests {
         let root = tmp.path();
         fs::create_dir_all(root.join("Projects/Rust")).unwrap();
         fs::create_dir_all(root.join("Daily")).unwrap();
-        fs::write(root.join("Projects/Rust/vkarma.md"), "# VKarma").unwrap();
+        fs::write(root.join("Projects/Rust/sumi.md"), "# Sumi").unwrap();
         fs::write(root.join("Daily/2026-11-24.md"), "# Today").unwrap();
         fs::write(root.join("Inbox.md"), "# Inbox").unwrap();
         fs::write(root.join("Notes.txt"), "plain").unwrap();
@@ -1596,7 +1596,7 @@ mod tests {
                 ("Daily", 0),
                 ("Projects", 0),
                 ("Rust", 1),
-                ("vkarma", 2),
+                ("sumi", 2),
                 ("Inbox", 0),
                 ("Notes.txt", 0),
             ]
@@ -1604,7 +1604,7 @@ mod tests {
 
         let filtered = idx.visible_tree_rows(&expanded, VaultSort::NameAsc, "vkm");
         assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0].display_name, "vkarma");
+        assert_eq!(filtered[0].display_name, "sumi");
         assert_eq!(filtered[0].depth, 0);
     }
 
@@ -1643,8 +1643,8 @@ mod tests {
         let src = "---\ntitle: Spec\ntags: [rust, gpui]\n---\n\nSee [[Target Note#Top|alias]] and ![[Deck]] and #mobile.\n\n```md\n[[NotALink]] #notatag\n```\nInline `[[AlsoIgnored]]` and **done**.";
         let processed = preprocess_obsidian_markdown(src);
         assert!(processed.starts_with("---\ntitle: Spec"));
-        assert!(processed.contains("[alias](vkarma-wiki://Target%20Note)"));
-        assert!(processed.contains("[Deck](vkarma-wiki://Deck)"));
+        assert!(processed.contains("[alias](sumi-wiki://Target%20Note)"));
+        assert!(processed.contains("[Deck](sumi-wiki://Deck)"));
         assert!(processed.contains("[[NotALink]]"));
         assert!(processed.contains("`[[AlsoIgnored]]`"));
 

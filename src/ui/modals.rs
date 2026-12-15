@@ -1,4 +1,4 @@
-use super::{NewItemTemplate, PaneSide, QuickSwitcherState, TabKind, VKarmaApp, file_kind_color};
+use super::{NewItemTemplate, PaneSide, QuickSwitcherState, TabKind, SumiApp, file_kind_color};
 use crate::config::WorkspacePreset;
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use crate::vault::{
@@ -21,9 +21,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 pub fn render_quick_switcher_overlay(
-    app: &VKarmaApp,
+    app: &SumiApp,
     qs: &QuickSwitcherState,
-    cx: &mut gpui_kit::Context<VKarmaApp>,
+    cx: &mut gpui_kit::Context<SumiApp>,
 ) -> impl IntoElement {
     let matches = app.vault.fuzzy_search_files(&qs.query, 15);
     let selected = qs.selected.min(matches.len().saturating_sub(1));
@@ -217,7 +217,7 @@ fn subscribe_submit_on_enter(
 }
 
 pub fn open_new_item_dialog(
-    app_entity: Entity<VKarmaApp>,
+    app_entity: Entity<SumiApp>,
     parent_dir: PathBuf,
     template: NewItemTemplate,
     window: &mut Window,
@@ -369,7 +369,7 @@ pub fn open_new_item_dialog(
 }
 
 pub fn open_delete_confirm_dialog(
-    app_entity: Entity<VKarmaApp>,
+    app_entity: Entity<SumiApp>,
     target: PathBuf,
     window: &mut Window,
     cx: &mut App,
@@ -449,7 +449,7 @@ pub fn open_delete_confirm_dialog(
 }
 
 pub fn open_rename_sheet_dialog(
-    app_entity: Entity<VKarmaApp>,
+    app_entity: Entity<SumiApp>,
     side: PaneSide,
     tab_id: u64,
     old_name: String,
@@ -529,7 +529,7 @@ pub fn open_rename_sheet_dialog(
 }
 
 pub fn open_new_workspace_dialog(
-    app_entity: Entity<VKarmaApp>,
+    app_entity: Entity<SumiApp>,
     default_root: PathBuf,
     window: &mut Window,
     cx: &mut App,
@@ -730,7 +730,7 @@ pub fn open_new_workspace_dialog(
 }
 
 pub fn open_rename_workspace_dialog(
-    app_entity: Entity<VKarmaApp>,
+    app_entity: Entity<SumiApp>,
     ws_idx: usize,
     current_name: String,
     window: &mut Window,

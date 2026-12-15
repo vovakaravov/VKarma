@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use std::fs::OpenOptions;
 use std::os::unix::io::AsRawFd;
 use std::path::PathBuf;
-use vkarma_model3d::{Model3dLoadOptions, Model3dScene, raster};
+use sumi_model3d::{Model3dLoadOptions, Model3dScene, raster};
 
 struct CliArgs {
     input: PathBuf,
@@ -32,7 +32,7 @@ fn parse_args() -> Result<CliArgs> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!(
-            "Usage: vkarma-thumb3d --input <path|file://uri> --output <png-path> [--size 256] [--max-ram-mb 640] [--max-file-mb 150]"
+            "Usage: sumi-thumb3d --input <path|file://uri> --output <png-path> [--size 256] [--max-ram-mb 640] [--max-file-mb 150]"
         );
         std::process::exit(0);
     }
@@ -121,7 +121,7 @@ fn acquire_single_slot_lock() -> Option<std::fs::File> {
     let lock_dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    let lock_path = lock_dir.join("vkarma-thumb3d.lock");
+    let lock_path = lock_dir.join("sumi-thumb3d.lock");
     let file = OpenOptions::new()
         .create(true)
         .read(true)
@@ -161,7 +161,7 @@ fn run() -> Result<()> {
 
 fn main() {
     if let Err(err) = run() {
-        eprintln!("vkarma-thumb3d: {err:#}");
+        eprintln!("sumi-thumb3d: {err:#}");
         std::process::exit(1);
     }
 }

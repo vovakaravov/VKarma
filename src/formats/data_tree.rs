@@ -907,7 +907,7 @@ mod tests {
     fn parses_jsonc_toml_and_yaml_and_extracts_table() {
         let jsonc = r#"{
             // Line comment
-            "name": "VKarma", /* block */
+            "name": "Sumi", /* block */
             "items": [
                 {"id": 1, "ok": true,},
                 {"id": 2, "extra": "hi",},
@@ -919,7 +919,7 @@ mod tests {
         assert_eq!(rows[0], vec!["1", "true", ""]);
         assert_eq!(rows[1], vec!["2", "", "hi"]);
 
-        let toml_src = "[package]\nname = \"vkarma\"\nports = [80, 443]\n";
+        let toml_src = "[package]\nname = \"sumi\"\nports = [80, 443]\n";
         let tnode = parse_structured_data("toml", toml_src).unwrap();
         let flat = flatten_tree(&tnode, &HashSet::new(), "443", 500);
         assert!(flat.iter().any(|r| r.value_preview == "443"));
@@ -927,7 +927,7 @@ mod tests {
         let yaml_src = "\
 ---
 app:
-  name: VKarma
+  name: Sumi
   tags: [notes, typst]
   notes: |
     Line A

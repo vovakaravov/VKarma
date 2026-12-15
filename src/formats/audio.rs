@@ -282,7 +282,7 @@ impl AudioPlayer {
                         "--rate=48000",
                         "--channels=2",
                         &format!("--volume={pa_vol}"),
-                        "--client-name=VKarma",
+                        "--client-name=Sumi",
                     ])
                     .stdin(Stdio::from(ff2_out))
                     .stdout(Stdio::null())

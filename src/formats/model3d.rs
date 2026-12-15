@@ -1,1 +1,1 @@
-pub use vkarma_model3d::*;
+pub use sumi_model3d::*;

@@ -1,17 +1,17 @@
 [package]
-name = "vkarma"
+name = "sumi"
 version = "0.1.0"
 edition = "2024"
-description = "VKarma - Native GPUI Markdown Vault, Typst Live Studio, Spreadsheet & Code Workspace"
+description = "Sumi - Native GPUI Markdown Vault, Typst Live Studio, Spreadsheet & Code Workspace"
 license = "MIT"
 
 [[bin]]
-name = "vkarma"
+name = "sumi"
 path = "src/main.rs"
 
 [dependencies]
-vkarma-core = { path = "core" }
-vkarma-model3d = { path = "model3d" }
+sumi-core = { path = "core" }
+sumi-model3d = { path = "model3d" }
 gpui-kit = { version = "0.10.0", features = [
     "tree-sitter",
     "tree-sitter-markdown",

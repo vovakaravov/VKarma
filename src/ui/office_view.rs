@@ -1,5 +1,5 @@
 use super::find_bar::{FIND_INPUT_W, find_count_badge, floating_find_card};
-use super::{OfficeFindMatch, PaneSide, TabKind, VKarmaApp};
+use super::{OfficeFindMatch, PaneSide, TabKind, SumiApp};
 use crate::formats::office::{OfficeBlock, OfficeRun};
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use gpui_kit::assets::IconName;
@@ -138,10 +138,10 @@ fn build_styled_paragraph(
 }
 
 pub fn render_office_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Office {
         doc,

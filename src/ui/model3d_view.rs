@@ -1,4 +1,4 @@
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::formats::model3d::{Model3dFormat, Model3dScene};
 use crate::formats::renderer3d::{Camera3d, GpuModel3d, RenderSettings3d, ShadingMode};
 use crate::theme::{hex_alpha, hex_color, kd};
@@ -933,10 +933,10 @@ impl Render for Model3dView {
 }
 
 pub fn render_model3d_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     _side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Model3d {
         view,

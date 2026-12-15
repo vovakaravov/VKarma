@@ -46,7 +46,7 @@ pub fn render_pdf_pages(path: &Path, dpi: u32, max_pages: Option<usize>) -> PdfR
     let start = Instant::now();
     let seq = PDF_RENDER_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_dir = std::env::temp_dir().join(format!(
-        "vkarma-pdf-{}-{seq}",
+        "sumi-pdf-{}-{seq}",
         std::process::id()
     ));
 

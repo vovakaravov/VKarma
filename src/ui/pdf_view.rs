@@ -1,4 +1,4 @@
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::theme::{hex_alpha, hex_color, kd};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -15,7 +15,7 @@ pub fn render_pdf_tab(
     side: PaneSide,
     tab: &super::DocumentTab,
     zen_mode: bool,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Pdf {
         zoom,

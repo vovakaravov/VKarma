@@ -1,4 +1,4 @@
-use super::{NewItemTemplate, PaneSide, VKarmaApp, file_kind_color, modals};
+use super::{NewItemTemplate, PaneSide, SumiApp, file_kind_color, modals};
 use crate::theme::{accent_alpha, hex_color, kd};
 use crate::vault::{TreeNode, duplicate_file, reveal_in_file_manager};
 use gpui_kit::assets::IconName;
@@ -70,7 +70,7 @@ fn can_drop_onto_dir(src: &Path, dest_dir: &Path) -> bool {
     src.parent() != Some(dest_dir)
 }
 
-pub fn render_sidebar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl IntoElement {
+pub fn render_sidebar(app: &SumiApp, cx: &mut Context<SumiApp>) -> impl IntoElement {
     let sidebar_bg = hex_color(kd::BG_SIDEBAR);
     let border = hex_color(kd::BORDER_SUBTLE);
     let fg_muted = hex_color(kd::FG_MUTED);
@@ -402,12 +402,12 @@ pub fn render_sidebar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl Into
 }
 
 fn collect_tree_rows(
-    app: &VKarmaApp,
+    app: &SumiApp,
     nodes: &[TreeNode],
     depth: usize,
     active_file: Option<&PathBuf>,
     out: &mut Vec<gpui_kit::AnyElement>,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     for node in nodes {
         let indent_px = (depth as f32) * 14.0 + 6.0;

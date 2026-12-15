@@ -1,5 +1,5 @@
 use super::find_bar::{FIND_INPUT_W, find_count_badge, floating_find_card};
-use super::{PaneSide, TabKind, VKarmaApp, modals};
+use super::{PaneSide, TabKind, SumiApp, modals};
 use crate::spreadsheet::{
     CellAlign, CellKind, CellRange, cell_ref, col_label, format_compact_stat,
 };
@@ -21,11 +21,11 @@ const ROW_GUTTER_W: f32 = 52.0;
 const ROW_H: f32 = 26.0;
 
 pub fn render_spreadsheet_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
     _window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Spreadsheet {
         doc,
@@ -1551,11 +1551,11 @@ pub fn render_spreadsheet_tab(
 }
 
 fn mutate_range_doc<F>(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
     op: F,
 ) where
     F: FnOnce(&mut crate::spreadsheet::SpreadsheetDoc, u32, CellRange) -> anyhow::Result<()>,
@@ -1588,12 +1588,12 @@ fn mutate_range_doc<F>(
 }
 
 fn run_undo_redo(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     is_redo: bool,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     if let Some(t) = app.find_tab_mut(side, tab_id)
         && let TabKind::Spreadsheet {
@@ -1622,12 +1622,12 @@ fn run_undo_redo(
 }
 
 fn run_sort(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     ascending: bool,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     if let Some(t) = app.find_tab(side, tab_id)
         && let TabKind::Spreadsheet { active_col, .. } = &t.kind
@@ -1638,13 +1638,13 @@ fn run_sort(
 }
 
 fn run_sort_col(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     sort_col: i32,
     ascending: bool,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     if let Some(t) = app.find_tab_mut(side, tab_id)
         && let TabKind::Spreadsheet {
@@ -1674,12 +1674,12 @@ fn run_sort_col(
 }
 
 fn insert_quick_formula(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     func: &str,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     if let Some(t) = app.find_tab_mut(side, tab_id)
         && let TabKind::Spreadsheet {
@@ -1712,10 +1712,10 @@ fn insert_quick_formula(
 }
 
 fn copy_selection_to_clipboard(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab_id: u64,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     if let Some(t) = app.find_tab(side, tab_id)
         && let TabKind::Spreadsheet {
@@ -1735,11 +1735,11 @@ fn copy_selection_to_clipboard(
 }
 
 fn clear_selected_range(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     mutate_range_doc(app, side, tab_id, window, cx, |doc, sheet, r| {
         doc.clear_range(sheet, r)
@@ -1747,22 +1747,22 @@ fn clear_selected_range(
 }
 
 fn cut_selection_to_clipboard(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     copy_selection_to_clipboard(app, side, tab_id, cx);
     clear_selected_range(app, side, tab_id, window, cx);
 }
 
 fn paste_clipboard_to_grid(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     if let Some(item) = cx.read_from_clipboard()
         && let Some(text) = item.text()
@@ -1801,12 +1801,12 @@ fn paste_clipboard_to_grid(
 }
 
 fn handle_grid_key(
-    app: &mut VKarmaApp,
+    app: &mut SumiApp,
     side: PaneSide,
     tab_id: u64,
     event: &KeyDownEvent,
     window: &mut Window,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     let key = event.keystroke.key.as_str();
     let ctrl = event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
@@ -1934,7 +1934,7 @@ fn handle_grid_key(
         _ => (cur_r, cur_c),
     };
 
-    let move_nav = |app: &mut VKarmaApp, nr: i32, nc: i32, window: &mut Window, cx: &mut Context<VKarmaApp>| {
+    let move_nav = |app: &mut SumiApp, nr: i32, nc: i32, window: &mut Window, cx: &mut Context<SumiApp>| {
         if shift {
             app.select_spreadsheet_range(side, tab_id, anc_r, anc_c, nr, nc, false, window, cx);
         } else {

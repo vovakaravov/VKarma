@@ -1,6 +1,6 @@
 use super::code_view::{IMG_FALLBACK_SIZE, ImageViewportState};
 use super::find_bar::{EditorFindBar, wrap_editor_with_find};
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::formats::svg_engine::{SvgRenderResult, render_svg_to_image};
 use crate::theme::{hex_color, kd};
 use gpui_kit::assets::IconName;
@@ -357,10 +357,10 @@ impl Render for SvgView {
 }
 
 pub fn render_svg_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Svg { view, .. } = &tab.kind else {
         return div().into_any_element();

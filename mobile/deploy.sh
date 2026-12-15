@@ -16,7 +16,7 @@ else
   CARGO_FLAG="--release"
 fi
 
-echo "==> Building libvkarma_mobile.so (arm64-v8a $BUILD_MODE)..."
+echo "==> Building libsumi_mobile.so (arm64-v8a $BUILD_MODE)..."
 cd "$ROOT_DIR"
 cargo ndk -t arm64-v8a -P 31 -o "$ROOT_DIR/android/app/src/main/jniLibs" build $CARGO_FLAG
 
@@ -29,7 +29,7 @@ echo "==> Installing APK on connected device..."
 adb install -r "$APK_PATH"
 
 echo "==> Granting MANAGE_EXTERNAL_STORAGE..."
-adb shell appops set dev.vkarma.mobile MANAGE_EXTERNAL_STORAGE allow
+adb shell appops set dev.sumi.mobile MANAGE_EXTERNAL_STORAGE allow
 
-echo "==> Launching VKarma Mobile..."
-adb shell am start -S -n dev.vkarma.mobile/dev.gpui.mobile.GpuiActivity
+echo "==> Launching Sumi Mobile..."
+adb shell am start -S -n dev.sumi.mobile/dev.gpui.mobile.GpuiActivity

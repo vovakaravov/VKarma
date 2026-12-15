@@ -1,5 +1,5 @@
 use super::find_bar::{EditorFindBar, wrap_editor_with_find};
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::formats::subtitle::{
     SubtitleDoc, SubtitleFormat, format_duration_short, format_timestamp_ms, parse_timestamp_ms,
 };
@@ -534,10 +534,10 @@ impl Render for SubtitleView {
 }
 
 pub fn render_subtitle_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Subtitle { view, .. } = &tab.kind else {
         return div().into_any_element();

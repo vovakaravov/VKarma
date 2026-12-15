@@ -1,4 +1,4 @@
-use super::{CodeViewMode, TabKind, VKarmaApp};
+use super::{CodeViewMode, TabKind, SumiApp};
 use crate::spreadsheet::{CellRange, format_compact_stat};
 use crate::theme::{hex_color, kd};
 use gpui_kit::assets::IconName;
@@ -6,7 +6,7 @@ use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::{Context, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder as _, px};
 
-pub fn render_status_bar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl IntoElement {
+pub fn render_status_bar(app: &SumiApp, cx: &mut Context<SumiApp>) -> impl IntoElement {
     let bar_bg = hex_color(kd::BG_DEEP);
     let border = hex_color(kd::BORDER_SUBTLE);
     let fg_muted = hex_color(kd::FG_MUTED);

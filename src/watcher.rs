@@ -57,7 +57,7 @@ impl WorkspaceWatcher {
         }
 
         thread::Builder::new()
-            .name("vkarma-fs-watcher".to_string())
+            .name("sumi-fs-watcher".to_string())
             .spawn(move || {
                 while rx.recv().is_ok() {
                     let deadline = Instant::now() + Duration::from_millis(400);
@@ -84,7 +84,7 @@ impl WorkspaceWatcher {
 
 fn should_ignore_event_path(path: &Path, root: &Path, is_unity: bool) -> bool {
     if let Some(name) = path.file_name().and_then(|n| n.to_str())
-        && name.ends_with(".vkarma-tmp")
+        && name.ends_with(".sumi-tmp")
     {
         return true;
     }

@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VKarmaMobile"
+rootProject.name = "SumiMobile"
 include(":app")

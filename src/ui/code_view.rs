@@ -1,4 +1,4 @@
-use super::{CodeViewMode, PaneSide, TabKind, VKarmaApp};
+use super::{CodeViewMode, PaneSide, TabKind, SumiApp};
 use crate::formats::data_tree::{
     DataValueKind, collect_container_paths, extract_table, flatten_tree, is_structured_lang,
     parse_structured_data,
@@ -20,10 +20,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 pub fn render_code_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let zen_mode = app.zen_mode;
     let TabKind::Code {
@@ -537,7 +537,7 @@ fn render_parse_error_banner(
     err: String,
     side: PaneSide,
     tab_id: u64,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> AnyElement {
     div()
         .size_full()
@@ -923,7 +923,7 @@ pub fn render_image_tab(
     side: PaneSide,
     tab: &super::DocumentTab,
     zen_mode: bool,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Image {
         viewport,

@@ -1,7 +1,7 @@
 mod config;
 mod formats;
 mod fountain;
-use vkarma_core::live_md;
+use sumi_core::live_md;
 mod markdown;
 mod pdf_engine;
 mod spreadsheet;
@@ -59,12 +59,12 @@ fn linkify_vault_dir(
         let Ok(raw) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let (rewritten, converted) = vkarma_core::live_md::linkify_markdown_document(&raw, is_mdx);
+        let (rewritten, converted) = sumi_core::live_md::linkify_markdown_document(&raw, is_mdx);
         if converted > 0 && rewritten != raw {
             let rel = path.strip_prefix(base).unwrap_or(&path);
             println!("{}: {} URL(s)", rel.display(), converted);
             if !dry_run {
-                vkarma_core::fs_util::atomic_write_string(&path, &rewritten)?;
+                sumi_core::fs_util::atomic_write_string(&path, &rewritten)?;
             }
             *total_links += converted;
             *files_changed += 1;
@@ -115,18 +115,18 @@ fn main() {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("VKarma".into()),
+                    title: Some("Sumi".into()),
                     ..Default::default()
                 }),
-                app_id: Some("vkarma".to_string()),
+                app_id: Some("sumi".to_string()),
                 ..Default::default()
             };
 
             let arg = initial_target.clone();
             gpui_kit::open_window(options, cx, move |window, cx| {
-                window.set_window_title("VKarma");
-                cx.new(|cx| ui::VKarmaApp::new(arg.clone(), window, cx))
+                window.set_window_title("Sumi");
+                cx.new(|cx| ui::SumiApp::new(arg.clone(), window, cx))
             })
-            .expect("failed to open VKarma window");
+            .expect("failed to open Sumi window");
         });
 }

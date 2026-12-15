@@ -6409,6 +6409,62 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
+name = "sumi"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "chrono",
+ "codebook-tree-sitter-typst",
+ "csv",
+ "dirs 6.0.0",
+ "flate2",
+ "glam",
+ "gpui-kit",
+ "image",
+ "ironcalc",
+ "notify",
+ "percent-encoding",
+ "pollster",
+ "resvg 0.46.0",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "sumi-core",
+ "sumi-model3d",
+ "tempfile",
+ "toml 0.8.23",
+ "tree-sitter",
+ "ttf-parser",
+ "walkdir",
+ "wgpu",
+ "zip",
+]
+
+[[package]]
+name = "sumi-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
+name = "sumi-model3d"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "fbxcel-dom",
+ "glam",
+ "gltf",
+ "image",
+ "libc",
+ "percent-encoding",
+ "tobj",
+]
+
+[[package]]
 name = "svg_fmt"
 version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7418,62 +7474,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "vkarma"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bytemuck",
- "chrono",
- "codebook-tree-sitter-typst",
- "csv",
- "dirs 6.0.0",
- "flate2",
- "glam",
- "gpui-kit",
- "image",
- "ironcalc",
- "notify",
- "percent-encoding",
- "pollster",
- "resvg 0.46.0",
- "roxmltree 0.21.2",
- "serde",
- "serde_json",
- "smallvec",
- "tempfile",
- "toml 0.8.23",
- "tree-sitter",
- "ttf-parser",
- "vkarma-core",
- "vkarma-model3d",
- "walkdir",
- "wgpu",
- "zip",
-]
-
-[[package]]
-name = "vkarma-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
-]
-
-[[package]]
-name = "vkarma-model3d"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bytemuck",
- "fbxcel-dom",
- "glam",
- "gltf",
- "image",
- "libc",
- "percent-encoding",
- "tobj",
-]
 
 [[package]]
 name = "vswhom"

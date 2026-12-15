@@ -2,7 +2,7 @@ extern crate gpui_mobile;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub use vkarma_core::live_md;
+pub use sumi_core::live_md;
 pub mod theme;
 pub mod ui;
 pub mod vault;
@@ -32,7 +32,7 @@ pub fn has_all_files_access() -> bool {
     }) {
         Ok(val) => val,
         Err(err) => {
-            log::warn!("VKarma Mobile: has_all_files_access failed: {err}");
+            log::warn!("Sumi Mobile: has_all_files_access failed: {err}");
             false
         }
     }
@@ -60,7 +60,7 @@ pub fn request_all_files_access() {
             e.to_string()
         })
     }) {
-        log::warn!("VKarma Mobile: request_all_files_access failed: {err}");
+        log::warn!("Sumi Mobile: request_all_files_access failed: {err}");
     }
 }
 
@@ -94,7 +94,7 @@ pub fn minimize_android_app() {
             e.to_string()
         })
     }) {
-        log::warn!("VKarma Mobile: minimize_android_app failed: {err}");
+        log::warn!("Sumi Mobile: minimize_android_app failed: {err}");
     }
 }
 
@@ -160,7 +160,7 @@ pub fn configure_android_ime(
             e.to_string()
         })
     }) {
-        log::warn!("VKarma Mobile: configure_android_ime failed: {err}");
+        log::warn!("Sumi Mobile: configure_android_ime failed: {err}");
     }
 }
 
@@ -193,7 +193,7 @@ pub fn sync_android_ime_context(before: &str, after: &str) {
             e.to_string()
         })
     }) {
-        log::warn!("VKarma Mobile: sync_android_ime_context failed: {err}");
+        log::warn!("Sumi Mobile: sync_android_ime_context failed: {err}");
     }
 }
 
@@ -210,7 +210,7 @@ pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeOnBackPressed(
     _class: *mut std::ffi::c_void,
 ) {
     use gpui_mobile::android::jni as gpui_jni;
-    log::info!("VKarma Mobile: nativeOnBackPressed received");
+    log::info!("Sumi Mobile: nativeOnBackPressed received");
     if let Some(platform) = gpui_jni::platform() {
         let dispatcher = platform.foreground_executor();
         dispatcher.dispatch_on_main_thread(move || {
@@ -242,29 +242,29 @@ pub fn android_main(app: android_activity::AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log_level)
-            .with_tag("vkarma-mobile"),
+            .with_tag("sumi-mobile"),
     );
 
     jni::install_panic_hook();
-    log::info!("VKarma Mobile android_main starting");
+    log::info!("Sumi Mobile android_main starting");
 
     if jni::platform().is_some() {
         log::warn!(
-            "VKarma Mobile: android_main re-entered after PLATFORM initialization; exiting cleanly for fresh process"
+            "Sumi Mobile: android_main re-entered after PLATFORM initialization; exiting cleanly for fresh process"
         );
         std::process::exit(0);
     }
 
     let _platform = jni::init_platform(&app);
     let Some(shared) = jni::shared_platform() else {
-        log::error!("VKarma Mobile: shared_platform() returned None");
+        log::error!("Sumi Mobile: shared_platform() returned None");
         return;
     };
 
     gpui::Application::with_platform(shared.into_rc())
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx: &mut App| {
-        log::info!("VKarma Mobile GPUI Application::run callback");
+        log::info!("Sumi Mobile GPUI Application::run callback");
         gpui_kit::init(cx);
         theme::apply_mobile_theme(cx);
         gpui_mobile::set_system_chrome(&gpui_mobile::SystemChromeStyle {
@@ -279,19 +279,19 @@ pub fn android_main(app: android_activity::AndroidApp) {
                 ..Default::default()
             },
             |window, cx| {
-                let root_view = cx.new(|cx| ui::VKarmaMobileApp::new(window, cx));
+                let root_view = cx.new(|cx| ui::SumiMobileApp::new(window, cx));
                 cx.new(|cx| gpui_kit::component::Root::new(root_view, window, cx))
             },
         ) {
-            log::error!("VKarma Mobile open_window failed: {err:#}");
+            log::error!("Sumi Mobile open_window failed: {err:#}");
             return;
         }
 
         cx.activate(true);
-        log::info!("VKarma Mobile window active");
+        log::info!("Sumi Mobile window active");
     });
 
-    log::info!("VKarma Mobile android_main event loop finished");
+    log::info!("Sumi Mobile android_main event loop finished");
 }
 
 #[cfg(test)]

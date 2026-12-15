@@ -1,4 +1,4 @@
-use super::VKarmaMobileApp;
+use super::SumiMobileApp;
 use crate::theme::{accent_alpha, hex_alpha, hex_color, kd};
 use crate::vault::{app_storage_dir, can_read_dir};
 use gpui::{prelude::*, *};
@@ -18,8 +18,8 @@ fn render_root_candidate_row(
     label: String,
     path: PathBuf,
     is_active: bool,
-    on_pick: impl Fn(&mut VKarmaMobileApp, PathBuf, &mut Context<VKarmaMobileApp>) + 'static,
-    cx: &mut Context<VKarmaMobileApp>,
+    on_pick: impl Fn(&mut SumiMobileApp, PathBuf, &mut Context<SumiMobileApp>) + 'static,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let p_str = path.to_string_lossy().into_owned();
     div()
@@ -64,8 +64,8 @@ fn render_root_candidate_row(
 }
 
 pub fn render_settings_tab(
-    app: &VKarmaMobileApp,
-    cx: &mut Context<VKarmaMobileApp>,
+    app: &SumiMobileApp,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let header = h_flex()
         .w_full()
@@ -207,7 +207,7 @@ pub fn render_settings_tab(
                     div()
                         .text_xs()
                         .text_color(hex_color(kd::FG_SUBTLE))
-                        .child("Android All Files access lets VKarma read & save notes in /sdcard folders directly."),
+                        .child("Android All Files access lets Sumi read & save notes in /sdcard folders directly."),
                 )
                 .when(!app.has_storage_access, |card| {
                     card.child(
@@ -251,7 +251,7 @@ pub fn render_settings_tab(
                         .text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(hex_color(kd::ACCENT_HOVER))
-                        .child("VKarma Mobile · Bleeding Edge GPUI"),
+                        .child("Sumi Mobile · Bleeding Edge GPUI"),
                 )
                 .child(
                     div()
@@ -263,7 +263,7 @@ pub fn render_settings_tab(
                     div()
                         .text_xs()
                         .text_color(hex_color(kd::FG_MUTED))
-                        .child("Format-compatible with Desktop VKarma Markdown vaults."),
+                        .child("Format-compatible with Desktop Sumi Markdown vaults."),
                 ),
         );
 
@@ -333,9 +333,9 @@ fn picker_quick_jumps() -> Vec<(&'static str, PathBuf)> {
 }
 
 pub fn render_folder_picker_modal(
-    app: &VKarmaMobileApp,
+    app: &SumiMobileApp,
     bottom_inset: f32,
-    cx: &mut Context<VKarmaMobileApp>,
+    cx: &mut Context<SumiMobileApp>,
 ) -> impl IntoElement {
     let Some(picker) = app.folder_picker.as_ref() else {
         return div().into_any_element();

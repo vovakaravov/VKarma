@@ -1,4 +1,4 @@
-use super::{VKarmaApp, modals};
+use super::{SumiApp, modals};
 use crate::config::WorkspacePreset;
 use crate::theme::{hex_color, kd};
 use gpui_kit::assets::IconName;
@@ -72,7 +72,7 @@ fn format_short_root(root: &Path) -> String {
     root.display().to_string()
 }
 
-pub fn render_workspace_bar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl IntoElement {
+pub fn render_workspace_bar(app: &SumiApp, cx: &mut Context<SumiApp>) -> impl IntoElement {
     let deep_bg = hex_color(kd::BG_DEEP);
     let active_bg = hex_color(kd::BG_SIDEBAR);
     let panel_bg = hex_color(kd::BG_PANEL);
@@ -281,7 +281,7 @@ pub fn render_workspace_bar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> imp
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex_color(kd::ACCENT))
                         .flex_shrink_0()
-                        .child("VKarma"),
+                        .child("Sumi"),
                 )
                 .child(
                     h_flex()

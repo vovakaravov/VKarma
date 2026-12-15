@@ -175,7 +175,7 @@ pub struct ActiveNote {
     pub delete_armed: bool,
 }
 
-pub struct VKarmaMobileApp {
+pub struct SumiMobileApp {
     pub image_cache: Entity<RetainAllImageCache>,
     pub surface: AppSurface,
     pub safe_area: SafeArea,
@@ -256,7 +256,7 @@ pub struct VKarmaMobileApp {
     _subs: Vec<Subscription>,
 }
 
-impl VKarmaMobileApp {
+impl SumiMobileApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let image_cache = RetainAllImageCache::new(cx);
         let ws = MobileWorkspaceState::load();
@@ -2434,7 +2434,7 @@ impl VKarmaMobileApp {
     }
 }
 
-impl Render for VKarmaMobileApp {
+impl Render for SumiMobileApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let epoch = crate::android_resume_epoch();
         if epoch != self.last_resume_epoch {

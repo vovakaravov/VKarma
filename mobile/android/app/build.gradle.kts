@@ -18,7 +18,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.vkarma.mobile"
+    namespace = "dev.sumi.mobile"
     compileSdk = 34
 
     val appVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
@@ -29,7 +29,7 @@ android {
         ?: "0.1.0"
 
     defaultConfig {
-        applicationId = "dev.vkarma.mobile"
+        applicationId = "dev.sumi.mobile"
         minSdk = 26          // Vulkan 1.0 is mandatory from API 26+
         targetSdk = 34
         versionCode = appVersionCode
@@ -42,7 +42,7 @@ android {
         }
 
         // Forward the library name to the manifest via a placeholder.
-        manifestPlaceholders["nativeLibraryName"] = "vkarma_mobile"
+        manifestPlaceholders["nativeLibraryName"] = "sumi_mobile"
     }
 
     val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -108,7 +108,7 @@ android {
         // release mode and stripping again can break backtraces.
         jniLibs {
             keepDebugSymbols += listOf(
-                "*/arm64-v8a/libvkarma_mobile.so"
+                "*/arm64-v8a/libsumi_mobile.so"
             )
         }
     }

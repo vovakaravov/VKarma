@@ -1,4 +1,4 @@
-use super::{TabKind, VKarmaApp};
+use super::{TabKind, SumiApp};
 use crate::formats::sqlite::{
     SqliteColumnInfo, SqliteMetadata, SqliteQueryResult, export_result_csv, load_metadata,
     load_table_page, run_sqlite_json,
@@ -734,9 +734,9 @@ impl Render for SqliteView {
 }
 
 pub fn render_sqlite_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Sqlite {
         view,

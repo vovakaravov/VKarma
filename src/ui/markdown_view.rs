@@ -3,7 +3,7 @@ use super::find_bar::{
 };
 use super::live_editor::LiveMarkdownEditor;
 use super::sidebar::DraggedTreeEntry;
-use super::{PaneSide, TabKind, VKarmaApp};
+use super::{PaneSide, TabKind, SumiApp};
 use crate::config::MdViewMode;
 use crate::markdown::split_markdown_chapters;
 use crate::theme::{hex_color, kd};
@@ -22,10 +22,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub fn render_markdown_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Markdown {
         editor,
@@ -576,7 +576,7 @@ fn mode_pill_btn(
     side: PaneSide,
     tab_id: u64,
     target_mode: MdViewMode,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> Button {
     Button::new(SharedString::from(id))
         .with_variant(if active {
@@ -600,14 +600,14 @@ fn mode_pill_btn(
 
 #[allow(clippy::too_many_arguments)]
 fn render_md_editor_pane(
-    app_entity: gpui_kit::Entity<VKarmaApp>,
+    app_entity: gpui_kit::Entity<SumiApp>,
     side: PaneSide,
     tab_id: u64,
     editor: &gpui_kit::Entity<gpui_kit::component::input::EditorState>,
     editor_find: Option<&gpui_kit::Entity<EditorFindBar>>,
     source_mode: bool,
     zen_mode: bool,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement + use<> {
     let paste_app = app_entity;
     let ed = Editor::new(editor)
@@ -638,7 +638,7 @@ fn render_md_editor_pane(
 
 fn preview_link_tooltip_text(url: &str, current_file: &Path, vault: &VaultIndex) -> String {
     if let Some(target) =
-        crate::markdown::decode_uri_payload(url, crate::markdown::VKARMA_NOTE_SCHEME)
+        crate::markdown::decode_uri_payload(url, crate::markdown::SUMI_NOTE_SCHEME)
     {
         if let Some(resolved) = vault.resolve_wikilink(&target, current_file) {
             let rel = resolved.strip_prefix(&vault.root).unwrap_or(&resolved);
@@ -672,7 +672,7 @@ fn sync_read_preview_doc(
     centered: bool,
     zen_mode: bool,
     vault: Arc<VaultIndex>,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) {
     let needs_text_sync = preview_doc.read(cx).text() != target_raw;
     preview_doc.update(cx, |ed, cx| {
@@ -690,7 +690,7 @@ fn wrap_with_chapter_footer(
     idx: usize,
     total: usize,
     title: String,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> gpui_kit::AnyElement {
     let can_prev = idx > 0;
     let can_next = idx + 1 < total;
@@ -755,7 +755,7 @@ fn wrap_with_chapter_footer(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::markdown::{VKARMA_NOTE_SCHEME, encode_uri_payload};
+    use crate::markdown::{SUMI_NOTE_SCHEME, encode_uri_payload};
     use std::fs;
     use tempfile::TempDir;
 
@@ -774,7 +774,7 @@ mod tests {
         let vault = VaultIndex::build(root, false);
 
         let resolved_uri = format!(
-            "{VKARMA_NOTE_SCHEME}{}",
+            "{SUMI_NOTE_SCHEME}{}",
             encode_uri_payload("Screenplay.fountain|Read Script")
         );
         assert_eq!(
@@ -782,13 +782,13 @@ mod tests {
             "Open scripts/Screenplay.fountain"
         );
 
-        let missing_md_uri = format!("{VKARMA_NOTE_SCHEME}{}", encode_uri_payload("Missing Note"));
+        let missing_md_uri = format!("{SUMI_NOTE_SCHEME}{}", encode_uri_payload("Missing Note"));
         assert_eq!(
             preview_link_tooltip_text(&missing_md_uri, &welcome, &vault),
             "Create Missing Note.md"
         );
 
-        let missing_cs_uri = format!("{VKARMA_NOTE_SCHEME}{}", encode_uri_payload("Player.cs"));
+        let missing_cs_uri = format!("{SUMI_NOTE_SCHEME}{}", encode_uri_payload("Player.cs"));
         assert_eq!(
             preview_link_tooltip_text(&missing_cs_uri, &welcome, &vault),
             "Create Player.cs"

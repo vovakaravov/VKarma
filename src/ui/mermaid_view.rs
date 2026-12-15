@@ -1,7 +1,7 @@
 use super::code_view::{IMG_FALLBACK_SIZE, ImageViewportState};
 use super::find_bar::{EditorFindBar, wrap_editor_with_find};
 use super::svg_view::{SvgBgMode, render_vector_preview_viewport};
-use super::{PaneSide, TabKind, TypstViewMode, VKarmaApp};
+use super::{PaneSide, TabKind, TypstViewMode, SumiApp};
 use crate::formats::mermaid::mermaid_to_svg;
 use crate::formats::svg_engine::{SvgRenderResult, render_svg_to_image};
 use crate::theme::{hex_color, kd};
@@ -223,10 +223,10 @@ impl Render for MermaidView {
 }
 
 pub fn render_mermaid_tab(
-    app: &VKarmaApp,
+    app: &SumiApp,
     side: PaneSide,
     tab: &super::DocumentTab,
-    cx: &mut Context<VKarmaApp>,
+    cx: &mut Context<SumiApp>,
 ) -> impl IntoElement {
     let TabKind::Mermaid { view, .. } = &tab.kind else {
         return div().into_any_element();

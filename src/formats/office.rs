@@ -698,7 +698,7 @@ mod tests {
                 br#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
                 <w:body>
                     <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Overview</w:t></w:r></w:p>
-                    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>VKarma</w:t></w:r><w:r><w:t> rules.</w:t></w:r></w:p>
+                    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Sumi</w:t></w:r><w:r><w:t> rules.</w:t></w:r></w:p>
                     <w:tbl><w:tr><w:tc><w:p><w:r><w:t>ColA</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>ColB</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
                 </w:body>
             </w:document>"#,
@@ -714,11 +714,11 @@ mod tests {
         assert_eq!(docx.table_count, 1);
         let md = docx.to_markdown();
         assert!(md.contains("# Overview"));
-        assert!(md.contains("**VKarma** rules."));
+        assert!(md.contains("**Sumi** rules."));
         assert!(md.contains("| ColA | ColB |"));
         let typ = docx.to_typst();
         assert!(typ.contains("= Overview"));
-        assert!(typ.contains("*VKarma* rules."));
+        assert!(typ.contains("*Sumi* rules."));
 
         let odt_path = tmp.path().join("sample.odt");
         {

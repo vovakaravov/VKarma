@@ -31,10 +31,10 @@ use gpui_kit::{
     actions, div, fill, img, point, prelude::FluentBuilder as _, px, quad, relative, size,
 };
 
-pub const LIVE_EDITOR_CONTEXT: &str = "VKarmaLiveEditor";
+pub const LIVE_EDITOR_CONTEXT: &str = "SumiLiveEditor";
 
 actions!(
-    vkarma_live_editor,
+    sumi_live_editor,
     [
         LiveEditorTab,
         LiveEditorShiftTab,

@@ -240,7 +240,7 @@ pub fn default_workspace_path() -> PathBuf {
 pub fn config_path() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("vkarma")
+        .join("sumi")
         .join("config.json")
 }
 
@@ -248,6 +248,15 @@ impl AppConfig {
     pub fn load() -> Self {
         let path = config_path();
         if let Ok(raw) = fs::read_to_string(&path)
+            && let Ok(cfg) = serde_json::from_str::<AppConfig>(&raw)
+        {
+            return cfg;
+        }
+        let legacy = dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("vkarma")
+            .join("config.json");
+        if let Ok(raw) = fs::read_to_string(&legacy)
             && let Ok(cfg) = serde_json::from_str::<AppConfig>(&raw)
         {
             return cfg;
@@ -262,7 +271,7 @@ impl AppConfig {
                 .with_context(|| format!("create config dir {}", parent.display()))?;
         }
         let body = serde_json::to_string_pretty(self)?;
-        let tmp = path.with_extension("json.vkarma-tmp");
+        let tmp = path.with_extension("json.sumi-tmp");
         fs::write(&tmp, &body)
             .with_context(|| format!("write temp config {}", tmp.display()))?;
         if fs::rename(&tmp, &path).is_err() {

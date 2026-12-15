@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/vkarma.svg" alt="VKarma" width="88" height="88" />
+  <img src="assets/sumi.svg" alt="Sumi" width="88" height="88" />
 </p>
 
-<h1 align="center">VKarma</h1>
+<h1 align="center">Sumi</h1>
 
 <p align="center">
   Native, GPU-accelerated Rust + <a href="https://gpui.rs">GPUI</a> all-in-one workspace for Markdown &amp; MDX notes, Fountain screenplays, Typst documents, spreadsheets, code, and 12 native format studios — styled in <strong>Kanagawa Dragon</strong> with an Obsidian-violet accent and zero Chromium/Electron overhead.
@@ -83,38 +83,38 @@ Optional runtime tools for specialized studios:
 - `ffmpeg` / `ffprobe` and `pw-play` or `paplay` for the Audio Studio
 
 ```bash
-git clone https://github.com/vovakaravov/VKarma.git
-cd VKarma
+git clone https://github.com/vovakaravov/Sumi.git
+cd Sumi
 cargo test
 cargo build --release
 
 mkdir -p ~/.local/bin
-ln -sf "$(pwd)/target/release/vkarma" ~/.local/bin/vkarma
+ln -sf "$(pwd)/target/release/sumi" ~/.local/bin/sumi
 ```
 
 ### Optional: Linux `.desktop` Entry (KDE / Wayland)
 
-VKarma sets its Wayland `app_id` to `vkarma` so desktop environments match its icon cleanly:
+Sumi sets its Wayland `app_id` to `sumi` so desktop environments match its icon cleanly:
 
 ```bash
 mkdir -p ~/.local/share/icons/hicolor/scalable/apps ~/.local/share/applications
-cp assets/vkarma.svg ~/.local/share/icons/hicolor/scalable/apps/vkarma.svg
+cp assets/sumi.svg ~/.local/share/icons/hicolor/scalable/apps/sumi.svg
 
-cat > ~/.local/share/applications/vkarma.desktop <<EOF
+cat > ~/.local/share/applications/sumi.desktop <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=VKarma
+Name=Sumi
 GenericName=Workspace & Office Suite
 Comment=Native GPU-accelerated Markdown Vault, Typst Studio, Spreadsheet & Code Workspace
-Exec=$HOME/.local/bin/vkarma %F
-Icon=$HOME/.local/share/icons/hicolor/scalable/apps/vkarma.svg
+Exec=$HOME/.local/bin/sumi %F
+Icon=$HOME/.local/share/icons/hicolor/scalable/apps/sumi.svg
 Terminal=false
 Categories=Office;TextEditor;
 Keywords=markdown;obsidian;mdx;fountain;screenplay;typst;spreadsheet;xlsx;csv;notes;editor;
 MimeType=text/markdown;text/plain;text/csv;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;
 StartupNotify=true
-StartupWMClass=vkarma
+StartupWMClass=sumi
 EOF
 ```
 
@@ -122,7 +122,7 @@ EOF
 
 ## Shared Core & Android Companion (`core/`, `mobile/`)
 
-Both the Linux desktop app and the Android companion app (`mobile/`, `vkarma-mobile`) share [`core/`](core/Cargo.toml) (`vkarma-core`) for the live Markdown buffer/projection engine, image spec & header-dimension probing, formatting actions, and atomic file writes.
+Both the Linux desktop app and the Android companion app (`mobile/`, `sumi-mobile`) share [`core/`](core/Cargo.toml) (`sumi-core`) for the live Markdown buffer/projection engine, image spec & header-dimension probing, formatting actions, and atomic file writes.
 
 The Android app provides a local/Syncthing-friendly Markdown vault browser and live token-concealing Markdown editor powered by `gpui-mobile` (requires `cargo-ndk`, the Android SDK/NDK, and `adb`):
 
