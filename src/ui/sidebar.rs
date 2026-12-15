@@ -1,6 +1,6 @@
 use super::{NewItemTemplate, PaneSide, VKarmaApp, file_kind_color, modals};
 use crate::theme::{accent_alpha, hex_color, kd};
-use crate::vault::{TreeNode, duplicate_file};
+use crate::vault::{TreeNode, duplicate_file, reveal_in_file_manager};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::Input;
@@ -8,18 +8,19 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    AppContext as _, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, Render, SharedString,
-    StatefulInteractiveElement as _, Styled, Window, div, prelude::FluentBuilder as _, px,
+    AppContext as _, ClickEvent, ClipboardItem, Context, ExternalPaths, FontWeight,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
+    SharedString, StatefulInteractiveElement as _, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 #[derive(Clone)]
-struct DraggedTreeEntry {
-    path: PathBuf,
-    name: String,
-    is_dir: bool,
+pub(super) struct DraggedTreeEntry {
+    pub(super) path: PathBuf,
+    pub(super) name: String,
+    pub(super) is_dir: bool,
 }
 
 struct DraggedTreePreview {
@@ -201,7 +202,8 @@ pub fn render_sidebar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl Into
         let mut rows = Vec::new();
         collect_tree_rows(app, &app.vault.tree, 0, active_file.as_ref(), &mut rows, cx);
         let root_check = ws_root.clone();
-        let root_drop = ws_root;
+        let root_drop = ws_root.clone();
+        let root_ext_drop = ws_root;
 
         div()
             .id("vault-file-tree-scroll")
@@ -222,6 +224,15 @@ pub fn render_sidebar(app: &VKarmaApp, cx: &mut Context<VKarmaApp>) -> impl Into
             })
             .on_drop(cx.listener(move |this, drag: &DraggedTreeEntry, window, cx| {
                 this.move_fs_entry(drag.path.clone(), root_drop.clone(), window, cx);
+            }))
+            .drag_over::<ExternalPaths>(|style, _, _, _| {
+                style
+                    .bg(accent_alpha(0x14))
+                    .border_1()
+                    .border_color(hex_color(kd::ACCENT))
+            })
+            .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                this.import_external_paths_to_dir(paths.paths(), root_ext_drop.clone(), window, cx);
             }))
             .child(v_flex().gap_0p5().children(rows))
             .into_any_element()
@@ -508,9 +519,27 @@ fn collect_tree_rows(
                         style
                     }
                 })
-                .on_drop(cx.listener(move |this, drag: &DraggedTreeEntry, window, cx| {
+                .on_drop(cx.listener({
+                    let dir_for_drop = dir_for_drop.clone();
+                    move |this, drag: &DraggedTreeEntry, window, cx| {
+                        cx.stop_propagation();
+                        this.move_fs_entry(drag.path.clone(), dir_for_drop.clone(), window, cx);
+                    }
+                }))
+                .drag_over::<ExternalPaths>(|style, _, _, _| {
+                    style
+                        .bg(accent_alpha(0x38))
+                        .border_1()
+                        .border_color(hex_color(kd::ACCENT))
+                })
+                .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
                     cx.stop_propagation();
-                    this.move_fs_entry(drag.path.clone(), dir_for_drop.clone(), window, cx);
+                    this.import_external_paths_to_dir(
+                        paths.paths(),
+                        dir_for_drop.clone(),
+                        window,
+                        cx,
+                    );
                 }))
                 .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                     this.selected_tree_path = Some(dir_for_click.clone());
@@ -532,11 +561,13 @@ fn collect_tree_rows(
                     let app_file = app_entity.clone();
                     let app_fld = app_entity.clone();
                     let app_ren = app_entity.clone();
+                    let app_copy = app_entity.clone();
                     let app_del = app_entity.clone();
 
                     let d1 = dir_for_menu.clone();
                     let d2 = dir_for_menu.clone();
                     let d5 = dir_for_menu.clone();
+                    let d_copy = dir_for_menu.clone();
                     let d6 = dir_for_menu.clone();
                     let d7 = dir_for_menu.clone();
 
@@ -578,10 +609,24 @@ fn collect_tree_rows(
                                 }),
                         )
                         .item(
+                            PopupMenuItem::new("Copy Path")
+                                .icon(IconName::Copy)
+                                .on_click(move |_, window, cx| {
+                                    let abs = fs::canonicalize(&d_copy)
+                                        .unwrap_or_else(|_| d_copy.clone())
+                                        .display()
+                                        .to_string();
+                                    cx.write_to_clipboard(ClipboardItem::new_string(abs));
+                                    app_copy.update(cx, |app, cx| {
+                                        app.toast_ok("Copied folder path", window, cx);
+                                    });
+                                }),
+                        )
+                        .item(
                             PopupMenuItem::new("Reveal in File Manager")
                                 .icon(IconName::ExternalLink)
                                 .on_click(move |_, _, _| {
-                                    let _ = Command::new("xdg-open").arg(&d6).spawn();
+                                    reveal_in_file_manager(&d6);
                                 }),
                         )
                         .separator()
@@ -713,7 +758,8 @@ fn collect_tree_rows(
                 )
                 .when_some(parent_dir, |el, pdir| {
                     let check_dir = pdir.clone();
-                    let drop_dir = pdir;
+                    let drop_dir = pdir.clone();
+                    let ext_drop_dir = pdir;
                     el.drag_over::<DraggedTreeEntry>(move |style, drag, _, _| {
                         if can_drop_onto_dir(&drag.path, &check_dir) {
                             style.bg(accent_alpha(0x24))
@@ -724,6 +770,16 @@ fn collect_tree_rows(
                     .on_drop(cx.listener(move |this, drag: &DraggedTreeEntry, window, cx| {
                         cx.stop_propagation();
                         this.move_fs_entry(drag.path.clone(), drop_dir.clone(), window, cx);
+                    }))
+                    .drag_over::<ExternalPaths>(|style, _, _, _| style.bg(accent_alpha(0x24)))
+                    .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                        cx.stop_propagation();
+                        this.import_external_paths_to_dir(
+                            paths.paths(),
+                            ext_drop_dir.clone(),
+                            window,
+                            cx,
+                        );
                     }))
                 })
                 .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
@@ -745,11 +801,13 @@ fn collect_tree_rows(
                     let app_r = app_entity.clone();
                     let app_ren = app_entity.clone();
                     let app_dup = app_entity.clone();
+                    let app_copy = app_entity.clone();
                     let app_del = app_entity.clone();
 
                     let p1 = path_menu.clone();
                     let p2 = path_menu.clone();
                     let p3 = path_menu.clone();
+                    let p_copy = path_menu.clone();
                     let p4 = path_menu.clone();
                     let p5 = path_menu.clone();
 
@@ -786,12 +844,24 @@ fn collect_tree_rows(
                                 }),
                         )
                         .item(
+                            PopupMenuItem::new("Copy Path")
+                                .icon(IconName::Copy)
+                                .on_click(move |_, window, cx| {
+                                    let abs = fs::canonicalize(&p_copy)
+                                        .unwrap_or_else(|_| p_copy.clone())
+                                        .display()
+                                        .to_string();
+                                    cx.write_to_clipboard(ClipboardItem::new_string(abs));
+                                    app_copy.update(cx, |app, cx| {
+                                        app.toast_ok("Copied file path", window, cx);
+                                    });
+                                }),
+                        )
+                        .item(
                             PopupMenuItem::new("Reveal in File Manager")
                                 .icon(IconName::ExternalLink)
                                 .on_click(move |_, _, _| {
-                                    if let Some(parent) = p4.parent() {
-                                        let _ = Command::new("xdg-open").arg(parent).spawn();
-                                    }
+                                    reveal_in_file_manager(&p4);
                                 }),
                         )
                         .separator()

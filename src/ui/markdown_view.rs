@@ -2,6 +2,7 @@ use super::find_bar::{
     EditorFindBar, FIND_INPUT_W, find_count_badge, floating_find_card, wrap_editor_with_find,
 };
 use super::live_editor::LiveMarkdownEditor;
+use super::sidebar::DraggedTreeEntry;
 use super::{PaneSide, TabKind, VKarmaApp};
 use crate::config::MdViewMode;
 use crate::markdown::split_markdown_chapters;
@@ -13,8 +14,9 @@ use gpui_kit::component::input::{Editor, Input};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    Context, Entity, Focusable as _, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement, SharedString, Styled, div, prelude::FluentBuilder as _, px, relative,
+    Context, Entity, ExternalPaths, Focusable as _, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement, SharedString, Styled, div, prelude::FluentBuilder as _, px,
+    relative,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -515,10 +517,50 @@ pub fn render_markdown_tab(
         .when(!zen_mode, |this| this.child(header))
         .child(
             div()
+                .id(SharedString::from(format!("md-body-drop-{side:?}-{tab_id}")))
                 .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
+                .overflow_hidden()
+                .drag_over::<DraggedTreeEntry>(|style, drag, _, _| {
+                    if !drag.is_dir {
+                        style.border_2().border_color(hex_color(kd::ACCENT))
+                    } else {
+                        style
+                    }
+                })
+                .on_drop(cx.listener(move |this, drag: &DraggedTreeEntry, window, cx| {
+                    if !drag.is_dir {
+                        cx.stop_propagation();
+                        let pos = window.mouse_position();
+                        this.handle_markdown_drop_paths(
+                            side,
+                            tab_id,
+                            std::slice::from_ref(&drag.path),
+                            false,
+                            pos,
+                            window,
+                            cx,
+                        );
+                    }
+                }))
+                .drag_over::<ExternalPaths>(|style, _, _, _| {
+                    style.border_2().border_color(hex_color(kd::ACCENT))
+                })
+                .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                    cx.stop_propagation();
+                    let pos = window.mouse_position();
+                    this.handle_markdown_drop_paths(
+                        side,
+                        tab_id,
+                        paths.paths(),
+                        true,
+                        pos,
+                        window,
+                        cx,
+                    );
+                }))
                 .child(body)
                 .when_some(read_find_card, |d, card| d.child(card)),
         )

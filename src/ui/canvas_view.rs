@@ -1245,27 +1245,32 @@ impl Render for CanvasView {
                     }
                     return;
                 }
+                if ev.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    if this.find_open {
+                        this.close_find(Some(window), cx);
+                    } else {
+                        this.selected_node = None;
+                        this.selected_edge = None;
+                        this.connect_mode = false;
+                        this.connect_from = None;
+                        cx.notify();
+                    }
+                    return;
+                }
+                if this.find_open && ev.keystroke.key == "f3" {
+                    cx.stop_propagation();
+                    this.step_find(!ev.keystroke.modifiers.shift);
+                    cx.notify();
+                    return;
+                }
+                if !this.focus_handle.is_focused(window) {
+                    return;
+                }
                 match ev.keystroke.key.as_str() {
                     "delete" | "backspace" => {
                         cx.stop_propagation();
                         this.delete_selected(cx);
-                    }
-                    "f3" if this.find_open => {
-                        cx.stop_propagation();
-                        this.step_find(!ev.keystroke.modifiers.shift);
-                        cx.notify();
-                    }
-                    "escape" => {
-                        cx.stop_propagation();
-                        if this.find_open {
-                            this.close_find(Some(window), cx);
-                        } else {
-                            this.selected_node = None;
-                            this.selected_edge = None;
-                            this.connect_mode = false;
-                            this.connect_from = None;
-                            cx.notify();
-                        }
                     }
                     _ => {}
                 }

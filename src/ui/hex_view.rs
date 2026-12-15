@@ -270,7 +270,10 @@ impl HexView {
         cx.write_to_clipboard(ClipboardItem::new_string(xxd));
     }
 
-    fn handle_key_down(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    fn handle_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
         let m = ev.keystroke.modifiers;
         let ctrl = m.control || m.platform;
         let shift = m.shift;

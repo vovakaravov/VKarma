@@ -1,7 +1,9 @@
 use anyhow::{Context, Result};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use walkdir::WalkDir;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1442,6 +1444,151 @@ pub fn delete_entry(path: &Path) -> Result<()> {
     }
 }
 
+fn unique_dest_path_in_dir(dest_dir: &Path, name: &std::ffi::OsStr, is_dir: bool) -> Result<PathBuf> {
+    let direct = dest_dir.join(name);
+    if !direct.exists() {
+        return Ok(direct);
+    }
+    let name_str = name.to_string_lossy();
+    let (stem, ext) = if !is_dir {
+        match name_str.rsplit_once('.') {
+            Some((s, e)) if !s.is_empty() && !e.is_empty() => (s, Some(e)),
+            _ => (name_str.as_ref(), None),
+        }
+    } else {
+        (name_str.as_ref(), None)
+    };
+    for idx in 1..10_000 {
+        let candidate_name = match ext {
+            Some(e) => format!("{stem}-{idx}.{e}"),
+            None => format!("{stem}-{idx}"),
+        };
+        let candidate = dest_dir.join(candidate_name);
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    anyhow::bail!("Could not find unique target name in {}", dest_dir.display())
+}
+
+fn copy_dir_recursive(src_dir: &Path, dest_dir: &Path) -> Result<()> {
+    fs::create_dir_all(dest_dir)
+        .with_context(|| format!("create directory {}", dest_dir.display()))?;
+    for entry in fs::read_dir(src_dir)
+        .with_context(|| format!("read directory {}", src_dir.display()))?
+    {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let src_child = entry.path();
+        let dest_child = dest_dir.join(entry.file_name());
+        if file_type.is_symlink() {
+            let Ok(meta) = fs::metadata(&src_child) else {
+                continue;
+            };
+            if meta.is_file() {
+                fs::copy(&src_child, &dest_child).with_context(|| {
+                    format!("copy {} to {}", src_child.display(), dest_child.display())
+                })?;
+            }
+        } else if file_type.is_dir() {
+            copy_dir_recursive(&src_child, &dest_child)?;
+        } else if file_type.is_file() {
+            fs::copy(&src_child, &dest_child).with_context(|| {
+                format!("copy {} to {}", src_child.display(), dest_child.display())
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies a file or directory into `dest_dir`, appending `-1`, `-2`, … on filename collisions.
+pub fn copy_entry_into_dir(src_path: &Path, dest_dir: &Path) -> Result<PathBuf> {
+    if !src_path.exists() {
+        anyhow::bail!("Source does not exist: {}", src_path.display());
+    }
+    if !dest_dir.is_dir() {
+        anyhow::bail!("Destination is not a folder: {}", dest_dir.display());
+    }
+    let src_canon = fs::canonicalize(src_path).unwrap_or_else(|_| src_path.to_path_buf());
+    let dest_canon = fs::canonicalize(dest_dir).unwrap_or_else(|_| dest_dir.to_path_buf());
+    if src_canon.is_dir() && (src_canon == dest_canon || dest_canon.starts_with(&src_canon)) {
+        anyhow::bail!("Cannot copy a folder into itself or a subfolder");
+    }
+    let Some(file_name) = src_canon.file_name() else {
+        anyhow::bail!("Invalid source path: {}", src_path.display());
+    };
+    let dest_path = unique_dest_path_in_dir(&dest_canon, file_name, src_canon.is_dir())?;
+    if src_canon.is_dir() {
+        copy_dir_recursive(&src_canon, &dest_path)?;
+    } else {
+        fs::copy(&src_canon, &dest_path).with_context(|| {
+            format!("copy {} to {}", src_canon.display(), dest_path.display())
+        })?;
+    }
+    Ok(dest_path)
+}
+
+const FILE_URI_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~')
+    .remove(b'/');
+
+pub fn file_uri_for_path(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let encoded = utf8_percent_encode(raw.as_ref(), FILE_URI_ENCODE_SET).to_string();
+    if encoded.starts_with('/') {
+        format!("file://{encoded}")
+    } else {
+        format!("file:///{encoded}")
+    }
+}
+
+/// Opens the system file manager with `path` selected/highlighted when possible.
+pub fn reveal_in_file_manager(path: &Path) {
+    let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    std::thread::spawn(move || {
+        let uri = file_uri_for_path(&canon);
+        let dbus_ok = Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.FileManager1",
+                "--object-path",
+                "/org/freedesktop/FileManager1",
+                "--method",
+                "org.freedesktop.FileManager1.ShowItems",
+                &format!("['{uri}']"),
+                "",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if dbus_ok {
+            return;
+        }
+        if Command::new("dolphin")
+            .arg("--select")
+            .arg(&canon)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+        {
+            return;
+        }
+        let fallback = if canon.is_dir() {
+            canon.as_path()
+        } else {
+            canon.parent().unwrap_or(canon.as_path())
+        };
+        let _ = Command::new("xdg-open").arg(fallback).spawn();
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1828,5 +1975,40 @@ mod tests {
                 (14..15, 2),
             ]
         );
+    }
+
+    #[test]
+    fn copy_entry_into_dir_handles_collisions_folders_and_uri_encoding() {
+        let tmp = TempDir::new().unwrap();
+        let src_dir = tmp.path().join("src");
+        let dest_dir = tmp.path().join("dest");
+        fs::create_dir_all(src_dir.join("nested/inner")).unwrap();
+        fs::create_dir_all(&dest_dir).unwrap();
+
+        let img = src_dir.join("hero image.png");
+        fs::write(&img, b"png-v1").unwrap();
+        let first = copy_entry_into_dir(&img, &dest_dir).unwrap();
+        assert_eq!(first, dest_dir.join("hero image.png"));
+
+        fs::write(&img, b"png-v2").unwrap();
+        let second = copy_entry_into_dir(&img, &dest_dir).unwrap();
+        assert_eq!(second, dest_dir.join("hero image-1.png"));
+        assert_eq!(fs::read(&first).unwrap(), b"png-v1");
+        assert_eq!(fs::read(&second).unwrap(), b"png-v2");
+
+        // Recursive directory copy
+        fs::write(src_dir.join("nested/inner/note.md"), b"hello").unwrap();
+        let copied_dir = copy_entry_into_dir(&src_dir.join("nested"), &dest_dir).unwrap();
+        assert_eq!(
+            fs::read(copied_dir.join("inner/note.md")).unwrap(),
+            b"hello"
+        );
+
+        // Self-copy rejection
+        assert!(copy_entry_into_dir(&src_dir, &src_dir.join("nested")).is_err());
+
+        // File URI encodes spaces/quotes/commas while keeping slashes
+        let uri = file_uri_for_path(Path::new("/tmp/my folder/a'b,c#1.png"));
+        assert_eq!(uri, "file:///tmp/my%20folder/a%27b%2Cc%231.png");
     }
 }

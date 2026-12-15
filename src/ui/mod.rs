@@ -77,10 +77,10 @@ use gpui_kit::component::{
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FocusHandle, Focusable, Hsla,
     Image, ImageCache, ImageCacheError, InteractiveElement as _, IntoElement, KeyBinding,
-    MouseButton, MouseDownEvent, NavigationDirection, ParentElement, PathPromptOptions, Render,
-    RenderImage, Resource, RetainAllImageCache, ScrollHandle, ScrollStrategy, SharedString,
-    StatefulInteractiveElement as _, Styled, Subscription, UniformListScrollHandle, Window,
-    actions, div, point, prelude::FluentBuilder as _, px,
+    MouseButton, MouseDownEvent, NavigationDirection, ParentElement, PathPromptOptions, Pixels,
+    Point, Render, RenderImage, Resource, RetainAllImageCache, ScrollHandle, ScrollStrategy,
+    SharedString, StatefulInteractiveElement as _, Styled, Subscription, UniformListScrollHandle,
+    Window, actions, div, point, prelude::FluentBuilder as _, px,
 };
 use live_editor::{LiveEditorEvent, LiveMarkdownEditor};
 use std::cell::Cell;
@@ -3642,6 +3642,250 @@ impl VKarmaApp {
             });
         }
         true
+    }
+
+    fn format_markdown_resource_link(&self, path: &Path) -> (String, bool) {
+        let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let canon_ws =
+            fs::canonicalize(&self.workspace_root).unwrap_or_else(|_| self.workspace_root.clone());
+        let rel = canon
+            .strip_prefix(&canon_ws)
+            .unwrap_or(&canon)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let file_name = canon
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(rel.as_str())
+            .to_string();
+        let file_stem = canon
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or(&file_name)
+            .to_string();
+
+        let ext_lower = canon
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let is_video_ext = matches!(
+            ext_lower.as_str(),
+            "mp4" | "webm" | "mov" | "mkv" | "m4v" | "avi" | "ogv"
+        );
+        let kind = detect_file_kind(&canon);
+        let is_embed = matches!(
+            kind,
+            FileKind::Image | FileKind::Svg | FileKind::Model3d | FileKind::Audio | FileKind::Pdf
+        ) || is_video_ext;
+
+        let is_name_unique = self
+            .vault
+            .all_files
+            .iter()
+            .filter(|f| f.name.eq_ignore_ascii_case(&file_name))
+            .count()
+            <= 1;
+        let is_stem_unique = self
+            .vault
+            .all_files
+            .iter()
+            .filter(|f| matches!(f.kind, FileKind::Markdown) && f.stem.eq_ignore_ascii_case(&file_stem))
+            .count()
+            <= 1;
+
+        if is_embed {
+            let target = if is_name_unique { &file_name } else { &rel };
+            (format!("![[{target}]]"), true)
+        } else if kind == FileKind::Markdown {
+            let rel_no_ext = rel
+                .strip_suffix(".md")
+                .or_else(|| rel.strip_suffix(".markdown"))
+                .unwrap_or(&rel);
+            let target = if is_stem_unique {
+                file_stem.as_str()
+            } else {
+                rel_no_ext
+            };
+            (format!("[[{target}]]"), false)
+        } else {
+            let target = if is_name_unique { &file_name } else { &rel };
+            (format!("[[{target}]]"), false)
+        }
+    }
+
+    pub fn import_external_paths_to_dir(
+        &mut self,
+        paths: &[PathBuf],
+        dest_dir: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        let mut copied: Vec<PathBuf> = Vec::new();
+        let mut first_err: Option<String> = None;
+        for src in paths {
+            match crate::vault::copy_entry_into_dir(src, &dest_dir) {
+                Ok(dest) => copied.push(dest),
+                Err(err) => {
+                    if first_err.is_none() {
+                        first_err = Some(err.to_string());
+                    }
+                }
+            }
+        }
+
+        if !copied.is_empty() {
+            let mut cur = dest_dir.clone();
+            loop {
+                self.expanded_dirs.insert(cur.clone());
+                if cur == self.workspace_root {
+                    break;
+                }
+                let Some(parent) = cur.parent() else {
+                    break;
+                };
+                cur = parent.to_path_buf();
+            }
+            self.refresh_vault_index(cx);
+            let dest_label = dest_dir
+                .strip_prefix(&self.workspace_root)
+                .ok()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "vault root".to_string());
+            if copied.len() == 1 {
+                let name = copied[0]
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("item");
+                self.toast_ok(format!("Copied {name} to {dest_label}"), window, cx);
+            } else {
+                self.toast_ok(
+                    format!("Copied {} items to {dest_label}", copied.len()),
+                    window,
+                    cx,
+                );
+            }
+        } else if let Some(err) = first_err {
+            self.toast_err(format!("Copy failed: {err}"), window, cx);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn handle_markdown_drop_paths(
+        &mut self,
+        side: PaneSide,
+        tab_id: u64,
+        paths: &[PathBuf],
+        copy_if_external: bool,
+        drop_pos: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        let canon_ws =
+            fs::canonicalize(&self.workspace_root).unwrap_or_else(|_| self.workspace_root.clone());
+        let attach_dir = self.workspace_root.join("attachments");
+
+        let mut target_files: Vec<PathBuf> = Vec::new();
+        let mut copied_names: Vec<String> = Vec::new();
+        let mut skipped_dirs = false;
+
+        for src in paths {
+            if src.is_dir() {
+                skipped_dirs = true;
+                continue;
+            }
+            if !src.is_file() {
+                continue;
+            }
+            let canon_src = fs::canonicalize(src).unwrap_or_else(|_| src.clone());
+            if canon_src.starts_with(&canon_ws) || !copy_if_external {
+                target_files.push(canon_src);
+            } else {
+                if let Err(err) = fs::create_dir_all(&attach_dir) {
+                    self.toast_err(format!("Could not create attachments folder: {err}"), window, cx);
+                    return;
+                }
+                match crate::vault::copy_entry_into_dir(&canon_src, &attach_dir) {
+                    Ok(dest) => {
+                        if let Some(name) = dest.file_name().and_then(|n| n.to_str()) {
+                            copied_names.push(name.to_string());
+                        }
+                        target_files.push(dest);
+                    }
+                    Err(err) => {
+                        self.toast_err(format!("Could not import dropped file: {err}"), window, cx);
+                    }
+                }
+            }
+        }
+
+        if target_files.is_empty() {
+            if skipped_dirs {
+                self.toast_err("Drop files into a note to embed them", window, cx);
+            }
+            return;
+        }
+
+        if !copied_names.is_empty() {
+            self.refresh_vault_index(cx);
+        }
+
+        let formatted: Vec<(String, bool)> = target_files
+            .iter()
+            .map(|p| self.format_markdown_resource_link(p))
+            .collect();
+        let any_block_embed = formatted.iter().any(|(_, is_embed)| *is_embed);
+        let snippet = formatted
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        if let Some(tab) = self.find_tab_mut(side, tab_id)
+            && let TabKind::Markdown {
+                editor,
+                live_doc,
+                view_mode,
+                source_mode,
+                ..
+            } = &mut tab.kind
+        {
+            if *source_mode
+                && let Some(ed) = editor.as_ref()
+            {
+                let ed = ed.clone();
+                ed.update(cx, |state, cx| {
+                    state.insert(snippet, window, cx);
+                });
+            } else {
+                if *view_mode == MdViewMode::Reading {
+                    *view_mode = MdViewMode::Edit;
+                }
+                let live_doc = live_doc.clone();
+                live_doc.update(cx, |ed, cx| {
+                    ed.insert_drop_snippet(drop_pos, &snippet, any_block_embed, window, cx);
+                });
+            }
+        }
+
+        if !copied_names.is_empty() {
+            if copied_names.len() == 1 {
+                self.toast_ok(format!("Embedded attachments/{}", copied_names[0]), window, cx);
+            } else {
+                self.toast_ok(
+                    format!("Embedded {} files into attachments/", copied_names.len()),
+                    window,
+                    cx,
+                );
+            }
+        }
     }
 
     pub fn commit_formula_bar(

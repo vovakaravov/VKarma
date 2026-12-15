@@ -1505,6 +1505,38 @@ impl LiveMarkdownEditor {
         cx.notify();
     }
 
+    pub fn insert_drop_snippet(
+        &mut self,
+        drop_pos: Point<Pixels>,
+        snippet: &str,
+        block_embed: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(hit) = self.hit_test_byte_at_point(drop_pos) {
+            self.doc.set_cursor(hit.raw_byte, false);
+        }
+        let formatted = if block_embed {
+            let text = self.doc.text.as_str();
+            let head = self.doc.head.min(text.len());
+            let need_leading_nl = head > 0 && !text[..head].ends_with('\n');
+            let need_trailing_nl = head < text.len() && !text[head..].starts_with('\n');
+            let mut out = String::with_capacity(snippet.len() + 2);
+            if need_leading_nl {
+                out.push('\n');
+            }
+            out.push_str(snippet);
+            if need_trailing_nl {
+                out.push('\n');
+            }
+            out
+        } else {
+            snippet.to_string()
+        };
+        self.insert_text_at_caret(&formatted, cx);
+        self.focus_handle.focus(window, cx);
+    }
+
     pub fn jump_to_line(
         &mut self,
         line_0based: usize,
@@ -2458,6 +2490,9 @@ impl LiveMarkdownEditor {
     }
 
     fn handle_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
         let key = ev.keystroke.key.as_str();
         let ctrl = ev.keystroke.modifiers.control || ev.keystroke.modifiers.platform;
         let alt = ev.keystroke.modifiers.alt;
@@ -2802,10 +2837,10 @@ impl EntityInputHandler for LiveMarkdownEditor {
         &mut self,
         range_utf16: Option<Range<usize>>,
         text: &str,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.read_only {
+        if self.read_only || !self.focus_handle.is_focused(window) {
             return;
         }
         if text.is_empty() && range_utf16.is_none() && !self.doc.has_selection() {
@@ -3530,7 +3565,7 @@ impl Render for LiveMarkdownEditor {
                     let tb_top = if img_top >= 36.0 {
                         img_top - 32.0
                     } else {
-                        img_top + 8.0
+                        (img_top + 8.0).clamp(8.0, (img_top + img_h - 34.0).max(8.0))
                     };
 
                     let spec_l = {
@@ -3984,6 +4019,7 @@ impl Render for LiveMarkdownEditor {
             .id(SharedString::from(format!("live-md-editor-{:?}", cx.entity_id())))
             .relative()
             .size_full()
+            .overflow_hidden()
             .bg(hex_color(kd::BG_MAIN))
             .cursor_text()
             .when(
@@ -4018,50 +4054,50 @@ impl Render for LiveMarkdownEditor {
                     this.update_hover_at_point(pos, ev.modifiers, cx);
                 }
             }))
-            .on_action(cx.listener(|this, _: &LiveEditorTab, _window, cx| {
-                if this.read_only {
+            .on_action(cx.listener(|this, _: &LiveEditorTab, window, cx| {
+                if this.read_only || !this.focus_handle.is_focused(window) {
                     return;
                 }
                 cx.stop_propagation();
                 this.handle_tab_key(false, cx);
             }))
-            .on_action(cx.listener(|this, _: &LiveEditorShiftTab, _window, cx| {
-                if this.read_only {
+            .on_action(cx.listener(|this, _: &LiveEditorShiftTab, window, cx| {
+                if this.read_only || !this.focus_handle.is_focused(window) {
                     return;
                 }
                 cx.stop_propagation();
                 this.handle_tab_key(true, cx);
             }))
-            .on_action(cx.listener(|this, _: &LiveToggleBold, _window, cx| {
-                if this.read_only {
+            .on_action(cx.listener(|this, _: &LiveToggleBold, window, cx| {
+                if this.read_only || !this.focus_handle.is_focused(window) {
                     return;
                 }
                 cx.stop_propagation();
                 this.apply_inline_wrap("**", cx);
             }))
-            .on_action(cx.listener(|this, _: &LiveToggleItalic, _window, cx| {
-                if this.read_only {
+            .on_action(cx.listener(|this, _: &LiveToggleItalic, window, cx| {
+                if this.read_only || !this.focus_handle.is_focused(window) {
                     return;
                 }
                 cx.stop_propagation();
                 this.apply_inline_wrap("*", cx);
             }))
-            .on_action(cx.listener(|this, _: &LiveToggleStrikethrough, _window, cx| {
-                if this.read_only {
+            .on_action(cx.listener(|this, _: &LiveToggleStrikethrough, window, cx| {
+                if this.read_only || !this.focus_handle.is_focused(window) {
                     return;
                 }
                 cx.stop_propagation();
                 this.apply_inline_wrap("~~", cx);
             }))
-            .on_action(cx.listener(|this, _: &LiveToggleHighlight, _window, cx| {
-                if this.read_only {
+            .on_action(cx.listener(|this, _: &LiveToggleHighlight, window, cx| {
+                if this.read_only || !this.focus_handle.is_focused(window) {
                     return;
                 }
                 cx.stop_propagation();
                 this.apply_inline_wrap("==", cx);
             }))
-            .on_action(cx.listener(|this, _: &LiveToggleInlineCode, _window, cx| {
-                if this.read_only {
+            .on_action(cx.listener(|this, _: &LiveToggleInlineCode, window, cx| {
+                if this.read_only || !this.focus_handle.is_focused(window) {
                     return;
                 }
                 cx.stop_propagation();
