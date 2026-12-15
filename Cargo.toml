@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 vkarma-core = { path = "core" }
+vkarma-model3d = { path = "model3d" }
 gpui-kit = { version = "0.10.0", features = [
     "tree-sitter",
     "tree-sitter-markdown",
@@ -76,9 +77,6 @@ glam = "0.34"
 bytemuck = { version = "1.25", features = ["derive"] }
 pollster = "0.4"
 smallvec = "1.16"
-gltf = { version = "1.4", features = ["import", "utils", "names"] }
-tobj = "4.0"
-fbxcel-dom = "0.0.10"
 
 [dev-dependencies]
 tempfile = "3"
@@ -88,5 +86,5 @@ lto = "thin"
 strip = true
 
 [workspace]
-exclude = ["core", "mobile"]
+exclude = ["core", "mobile", "model3d"]
 

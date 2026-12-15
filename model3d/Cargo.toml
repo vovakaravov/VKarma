@@ -1,0 +1,37 @@
+[package]
+name = "vkarma-model3d"
+version = "0.1.0"
+edition = "2024"
+description = "Pure-Rust 3D model loaders and CPU thumbnail rasterizer for VKarma and Dolphin"
+license = "MIT"
+
+[[bin]]
+name = "vkarma-thumb3d"
+path = "src/bin/vkarma-thumb3d.rs"
+
+[dependencies]
+anyhow = "1.0"
+glam = "0.34"
+bytemuck = { version = "1.25", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "webp",
+    "bmp",
+    "tga",
+] }
+gltf = { version = "1.4", features = ["import", "utils", "names"] }
+tobj = "4.0"
+fbxcel-dom = "0.0.10"
+percent-encoding = "2"
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+strip = true
+opt-level = 3
+
+[workspace]

@@ -7429,10 +7429,8 @@ dependencies = [
  "codebook-tree-sitter-typst",
  "csv",
  "dirs 6.0.0",
- "fbxcel-dom",
  "flate2",
  "glam",
- "gltf",
  "gpui-kit",
  "image",
  "ironcalc",
@@ -7445,11 +7443,11 @@ dependencies = [
  "serde_json",
  "smallvec",
  "tempfile",
- "tobj",
  "toml 0.8.23",
  "tree-sitter",
  "ttf-parser",
  "vkarma-core",
+ "vkarma-model3d",
  "walkdir",
  "wgpu",
  "zip",
@@ -7460,6 +7458,21 @@ name = "vkarma-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+]
+
+[[package]]
+name = "vkarma-model3d"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "fbxcel-dom",
+ "glam",
+ "gltf",
+ "image",
+ "libc",
+ "percent-encoding",
+ "tobj",
 ]
 
 [[package]]
